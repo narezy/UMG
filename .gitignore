@@ -1,0 +1,6 @@
+.godot/
+build/
+*.x86_64
+CLAUDE.md
+CLAUDE.local.md
+.claude/

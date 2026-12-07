@@ -1,0 +1,154 @@
+extends Node
+
+const RATE := 22050
+
+var player: CharacterBody3D
+var sounds := {}
+var wind: AudioStreamPlayer
+var scrape: AudioStreamPlayer
+var rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	rng.seed = 67
+	sounds.jump = _make(_chirp(0.14, 260.0, 620.0, 18.0, 0.5), -8.0)
+	sounds.air = _make(_chirp(0.16, 420.0, 980.0, 16.0, 0.45), -9.0)
+	sounds.wall = _make(_mix(_chirp(0.15, 320.0, 760.0, 16.0, 0.4), _noise(0.15, 0.25, 30.0, 0.35)), -8.0)
+	sounds.land = _make(_mix(_chirp(0.2, 110.0, 50.0, 22.0, 0.7), _noise(0.18, 0.12, 25.0, 0.5)), -6.0)
+	sounds.dash = _make(_sweep(0.3), -7.0)
+	sounds.slam = _make(_mix(_chirp(0.45, 90.0, 30.0, 8.0, 0.9), _noise(0.4, 0.08, 9.0, 0.6)), -3.0)
+	sounds.trick = _make(_mix(_chirp(0.22, 880.0, 880.0, 12.0, 0.25), _chirp(0.22, 1320.0, 1320.0, 12.0, 0.18)), -14.0)
+	wind = _make(_loop(2.0, 0.035), -60.0, true)
+	scrape = _make(_loop(1.0, 0.2), -60.0, true)
+	player.jumped.connect(_on_jump)
+	player.landed.connect(func(impact: float) -> void:
+		if impact > 4.0:
+			play("land", clampf(linear_to_db(impact / 30.0), -18.0, 4.0)))
+	player.dashed.connect(play.bind("dash"))
+	player.slammed.connect(play.bind("dash", 0.0, 0.6))
+	player.slam_landed.connect(func(_p: float) -> void: play("slam"))
+	player.wallrun_started.connect(play.bind("wall", -6.0, 0.8))
+	player.trick.connect(func(_t: String, _g: float) -> void: play("trick"))
+
+
+func _on_jump(kind: String) -> void:
+	if kind == "air":
+		play("air")
+	elif kind == "wall" or kind == "wallrun":
+		play("wall")
+	else:
+		play("jump")
+
+
+func play(id: String, db := 0.0, pitch := 1.0) -> void:
+	var p: AudioStreamPlayer = sounds[id]
+	p.volume_db = p.get_meta("db") + db
+	p.pitch_scale = pitch * rng.randf_range(0.93, 1.07)
+	p.play()
+
+
+func _process(delta: float) -> void:
+	var spd := player.velocity.length()
+	var t := clampf((spd - 8.0) / 60.0, 0.0, 1.0)
+	var k := 1.0 - exp(-8.0 * delta)
+	wind.volume_db = lerpf(wind.volume_db, lerpf(-42.0, -6.0, t), k)
+	wind.pitch_scale = 0.7 + t * 0.9
+	var hz: float = player.horizontal_speed()
+	var on: bool = (player.sliding and player.is_on_floor()) or player.wallrunning
+	scrape.volume_db = lerpf(scrape.volume_db, -12.0 if on else -60.0, 1.0 - exp(-20.0 * delta))
+	scrape.pitch_scale = 0.6 + clampf(hz / 50.0, 0.0, 1.2)
+
+
+func _make(samples: PackedFloat32Array, db: float, loop := false) -> AudioStreamPlayer:
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in samples.size():
+		data.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32767.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	w.data = data
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_end = samples.size()
+	var p := AudioStreamPlayer.new()
+	p.stream = w
+	p.volume_db = db
+	p.set_meta("db", db)
+	p.max_polyphony = 4
+	add_child(p)
+	if loop:
+		p.play()
+	return p
+
+
+func _chirp(length: float, f0: float, f1: float, decay: float, amp: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		ph += TAU * lerpf(f0, f1, t / length) / RATE
+		out[i] = sin(ph) * exp(-t * decay) * amp * minf(t / 0.003, 1.0)
+	return out
+
+
+func _noise(length: float, cutoff: float, decay: float, amp: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var y := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		y += cutoff * (rng.randf_range(-1.0, 1.0) - y)
+		out[i] = y * exp(-t * decay) * minf(t / 0.003, 1.0)
+	return _normalize(out, amp)
+
+
+func _sweep(length: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var y := 0.0
+	for i in n:
+		var t := float(i) / n
+		var env := sin(PI * t)
+		y += (0.04 + 0.35 * env) * (rng.randf_range(-1.0, 1.0) - y)
+		out[i] = y * env
+	return _normalize(out, 0.6)
+
+
+func _loop(length: float, cutoff: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var raw := PackedFloat32Array()
+	raw.resize(n * 2)
+	var y := 0.0
+	for i in n * 2:
+		y += cutoff * (rng.randf_range(-1.0, 1.0) - y)
+		raw[i] = y
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var f := float(i) / n
+		out[i] = raw[i] * f + raw[i + n] * (1.0 - f)
+	return _normalize(out, 0.7)
+
+
+func _mix(a: PackedFloat32Array, b: PackedFloat32Array) -> PackedFloat32Array:
+	var out := a.duplicate() if a.size() >= b.size() else b.duplicate()
+	var other := b if a.size() >= b.size() else a
+	for i in other.size():
+		out[i] += other[i]
+	return out
+
+
+func _normalize(s: PackedFloat32Array, amp: float) -> PackedFloat32Array:
+	var peak := 0.0001
+	for v in s:
+		peak = maxf(peak, absf(v))
+	var k := amp / peak
+	for i in s.size():
+		s[i] *= k
+	return s
