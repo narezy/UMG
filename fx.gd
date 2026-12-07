@@ -1,0 +1,181 @@
+extends Node3D
+
+const Look := preload("res://look.gd")
+const MAX_GIBS := 90
+
+var gibs: Array[RigidBody3D] = []
+var spark_mat: StandardMaterial3D
+var blob_tex: ImageTexture
+
+
+func _ready() -> void:
+	spark_mat = StandardMaterial3D.new()
+	spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_mat.vertex_color_use_as_albedo = true
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var d := Vector2(x - n * 0.5 + 0.5, y - n * 0.5 + 0.5).length() / (n * 0.5)
+			img.set_pixel(x, y, Color(0, 0, 0, clampf(1.0 - d, 0.0, 1.0) * 0.6))
+	blob_tex = ImageTexture.create_from_image(img)
+
+
+func blob(parent: Node3D, size: float) -> Decal:
+	var d := Decal.new()
+	d.texture_albedo = blob_tex
+	d.size = Vector3(size, 40.0, size)
+	d.position = Vector3(0, -19.7, 0)
+	d.upper_fade = 0.05
+	d.lower_fade = 0.05
+	d.cull_mask = 1
+	parent.add_child(d)
+	return d
+
+
+func _glow_mesh(mesh: Mesh, c: Color, glow: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = Look.flat()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.layers = 2
+	add_child(mi)
+	Look.paint(mi, c, glow)
+	return mi
+
+
+func _look_basis(dir: Vector3) -> Basis:
+	var up := Vector3.UP if absf(dir.normalized().y) < 0.95 else Vector3.RIGHT
+	return Basis.looking_at(dir, up)
+
+
+func tracer(a: Vector3, b: Vector3, big: bool) -> void:
+	var d := b - a
+	if d.length() < 0.05:
+		return
+	var w := 0.07 if big else 0.045
+	var m := BoxMesh.new()
+	m.size = Vector3(w, w, d.length())
+	var mi := _glow_mesh(m, Color(1.0, 0.85, 0.35) if not big else Color(1.0, 0.55, 0.25), 3.0)
+	mi.global_transform = Transform3D(_look_basis(d), (a + b) * 0.5)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(0.0, 0.0, 1.0), 0.09 if not big else 0.16)
+	tw.tween_callback(mi.queue_free)
+
+
+func flash(pos: Vector3, big: bool) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.75, 0.4)
+	l.light_energy = 5.0 if big else 3.0
+	l.omni_range = 9.0 if big else 6.0
+	add_child(l)
+	l.global_position = pos
+	var s := SphereMesh.new()
+	s.radius = 0.18 if big else 0.1
+	s.height = s.radius * 2.0
+	s.radial_segments = 6
+	s.rings = 3
+	var mi := _glow_mesh(s, Color(1.0, 0.9, 0.5), 4.0)
+	mi.global_position = pos
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", 0.0, 0.07)
+	tw.parallel().tween_property(mi, "scale", Vector3.ZERO, 0.07)
+	tw.tween_callback(l.queue_free)
+	tw.tween_callback(mi.queue_free)
+
+
+func burst(pos: Vector3, c: Color, amount: int, speed: float, size := 0.1, life := 0.5) -> void:
+	var p := CPUParticles3D.new()
+	var m := BoxMesh.new()
+	m.size = Vector3.ONE * size
+	p.mesh = m
+	p.material_override = spark_mat
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.amount = amount
+	p.lifetime = life
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = speed * 0.4
+	p.initial_velocity_max = speed
+	p.gravity = Vector3(0, -25.0, 0)
+	p.angular_velocity_min = -400.0
+	p.angular_velocity_max = 400.0
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.3
+	p.color = c
+	add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	get_tree().create_timer(life + 0.2, false).timeout.connect(p.queue_free)
+
+
+func gib(pieces: Array, push: Vector3) -> void:
+	for pc: Dictionary in pieces:
+		var rb := RigidBody3D.new()
+		rb.collision_layer = 8
+		rb.collision_mask = 1
+		var mi := MeshInstance3D.new()
+		mi.mesh = pc.mesh
+		mi.material_override = Look.flat()
+		rb.add_child(mi)
+		Look.paint(mi, pc.tint)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = (pc.mesh as Mesh).get_aabb().size.max(Vector3.ONE * 0.1)
+		cs.shape = bs
+		rb.add_child(cs)
+		add_child(rb)
+		var xf: Transform3D = pc.xf
+		rb.global_transform = xf.orthonormalized()
+		mi.scale = xf.basis.get_scale()
+		rb.linear_velocity = push * randf_range(0.5, 1.1) + Vector3(randf_range(-1, 1), randf_range(0.3, 1.2), randf_range(-1, 1)) * 7.0
+		rb.angular_velocity = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 14.0
+		gibs.append(rb)
+		var tw := rb.create_tween()
+		tw.tween_interval(randf_range(3.5, 5.0))
+		tw.tween_property(mi, "scale", Vector3.ZERO, 0.4)
+		tw.tween_callback(rb.queue_free)
+	while gibs.size() > MAX_GIBS:
+		var old: RigidBody3D = gibs.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+
+
+func shockwave(pos: Vector3, radius: float) -> void:
+	var t := TorusMesh.new()
+	t.inner_radius = 0.8
+	t.outer_radius = 1.0
+	t.rings = 24
+	t.ring_segments = 4
+	var mi := _glow_mesh(t, Color(1.0, 0.95, 0.7), 2.5)
+	mi.global_position = pos + Vector3.UP * 0.2
+	mi.scale = Vector3(0.5, 1.0, 0.5)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(radius, 0.3, radius), 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "scale", Vector3(radius * 1.1, 0.0, radius * 1.1), 0.1)
+	tw.tween_callback(mi.queue_free)
+	burst(pos + Vector3.UP * 0.3, Color(0.85, 0.85, 0.85), 30, 14.0, 0.18, 0.6)
+
+
+func pillar(pos: Vector3, c: Color) -> void:
+	var m := CylinderMesh.new()
+	m.top_radius = 0.9
+	m.bottom_radius = 0.9
+	m.height = 30.0
+	m.radial_segments = 8
+	m.rings = 1
+	var mi := _glow_mesh(m, c, 2.0)
+	mi.global_position = pos + Vector3.UP * 15.0
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(0.0, 1.0, 0.0), 0.5).set_ease(Tween.EASE_IN)
+	tw.tween_callback(mi.queue_free)
+
+
+func orb_mesh() -> MeshInstance3D:
+	var s := SphereMesh.new()
+	s.radius = 0.35
+	s.height = 0.7
+	s.radial_segments = 8
+	s.rings = 4
+	return _glow_mesh(s, Color(0.4, 1.0, 0.3), 3.0)

@@ -1,6 +1,6 @@
 extends Node3D
 
-const TILE := 4.0
+const Look := preload("res://look.gd")
 const WHITE := Color(1.0, 1.0, 1.0)
 const STONE := Color(0.74, 0.76, 0.79)
 const BASE := Color(0.56, 0.58, 0.6)
@@ -20,53 +20,16 @@ const WEIGHTS := {
 	"float": 3, "kicker": 2, "tube": 1, "stairs": 1, "slalom": 1,
 }
 
-var tex: ImageTexture
-var mats := {}
 var rng := RandomNumberGenerator.new()
 var spots: Array[Vector3] = []
 
 
 func build() -> void:
-	tex = _checker()
 	rng.seed = 6767
-	box(Vector3(0.0, -1.0, 0.0), Vector3(2048.0, 2.0, 2048.0), BASE)
+	_baseplate()
 	box(Vector3(0.0, 0.2, 0.0), Vector3(12.0, 0.4, 12.0), STONE)
 	_course()
 	_scatter()
-
-
-func _checker() -> ImageTexture:
-	var n := 256
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var a := Color(0.96, 0.96, 0.96)
-	var b := Color(0.79, 0.8, 0.82)
-	for y in n:
-		for x in n:
-			var c := a if ((x >> 7) + (y >> 7)) % 2 == 0 else b
-			var lx := x & 127
-			var ly := y & 127
-			if lx < 2 or ly < 2 or lx > 125 or ly > 125:
-				c = c.darkened(0.1)
-			img.set_pixel(x, y, c)
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
-
-func _mat(c: Color) -> StandardMaterial3D:
-	var key := c.to_html()
-	if mats.has(key):
-		return mats[key]
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = tex
-	m.albedo_color = c
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_triplanar_sharpness = 8.0
-	m.uv1_scale = Vector3.ONE / TILE
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.roughness = 0.85
-	mats[key] = m
-	return m
 
 
 func _add(mesh: Mesh, sh: Shape3D, xf: Transform3D, c: Color, parent: Node3D) -> void:
@@ -74,17 +37,45 @@ func _add(mesh: Mesh, sh: Shape3D, xf: Transform3D, c: Color, parent: Node3D) ->
 	b.transform = xf
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = _mat(c)
+	mi.material_override = Look.world()
 	b.add_child(mi)
+	Look.paint(mi, c)
 	var cs := CollisionShape3D.new()
 	cs.shape = sh
 	b.add_child(cs)
 	parent.add_child(b)
 
 
+func _sub(v: float) -> int:
+	return clampi(int(v / 5.0), 0, 12)
+
+
+func _baseplate() -> void:
+	var b := StaticBody3D.new()
+	var mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(2048.0, 2048.0)
+	pm.subdivide_width = 204
+	pm.subdivide_depth = 204
+	mi.mesh = pm
+	mi.material_override = Look.world()
+	b.add_child(mi)
+	Look.paint(mi, BASE)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(2048.0, 2.0, 2048.0)
+	cs.shape = bs
+	cs.position.y = -1.0
+	b.add_child(cs)
+	add_child(b)
+
+
 func box(center: Vector3, size: Vector3, c: Color, rot := Vector3.ZERO, parent: Node3D = null) -> void:
 	var m := BoxMesh.new()
 	m.size = size
+	m.subdivide_width = _sub(size.x)
+	m.subdivide_height = _sub(size.y)
+	m.subdivide_depth = _sub(size.z)
 	var s := BoxShape3D.new()
 	s.size = size
 	_add(m, s, Transform3D(Basis.from_euler(rot), center), c, parent if parent else self)
@@ -98,6 +89,9 @@ func _prism(x: float, z: float, length: float, height: float, width: float, yaw:
 	var m := PrismMesh.new()
 	m.size = Vector3(length, height, width)
 	m.left_to_right = apex
+	m.subdivide_width = _sub(length)
+	m.subdivide_height = _sub(height)
+	m.subdivide_depth = _sub(width)
 	var hl := length * 0.5
 	var hh := height * 0.5
 	var hw := width * 0.5
@@ -126,7 +120,8 @@ func pipe(center: Vector3, radius: float, length: float, yaw: float, c: Color, p
 	m.top_radius = radius
 	m.bottom_radius = radius
 	m.height = length
-	m.radial_segments = 28
+	m.radial_segments = 12
+	m.rings = _sub(length)
 	var s := CylinderShape3D.new()
 	s.radius = radius
 	s.height = length
@@ -139,7 +134,8 @@ func pillar(x: float, z: float, radius: float, height: float, c: Color, y := 0.0
 	m.top_radius = radius
 	m.bottom_radius = radius
 	m.height = height
-	m.radial_segments = 24
+	m.radial_segments = 12
+	m.rings = _sub(height)
 	var s := CylinderShape3D.new()
 	s.radius = radius
 	s.height = height

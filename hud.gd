@@ -17,7 +17,15 @@ void fragment() {
 	COLOR = vec4(1.0, 1.0, 1.0, on * fade * amount * 0.32);
 }
 """
-const HINT := "wasd move  ·  space jump  ·  ctrl slide  ·  shift dash  ·  q slam  ·  r respawn  ·  esc menu"
+const HINT := "wasd move  ·  space jump  ·  ctrl slide  ·  shift dash  ·  q slam  ·  lmb shoot  ·  rmb shotgun  ·  v camera  ·  esc menu"
+const VIGNETTE := """shader_type canvas_item;
+uniform float amount = 0.0;
+void fragment() {
+	float r = length(UV - 0.5) * 1.6;
+	COLOR = vec4(0.75, 0.02, 0.02, smoothstep(0.35, 1.0, r) * amount);
+}
+"""
+const STREAKS := ["", "", "double kill!", "triple kill!", "quad kill!", "rampage!", "untitled kill!!", "unstoppable!!!"]
 
 var player: CharacterBody3D
 var main: Node
@@ -31,6 +39,22 @@ var click: Label
 var shown := 0.0
 var best_cd := 0.0
 var hint_t := 0.0
+var horde: Node3D
+var gun: Node3D
+var hp_fill: ColorRect
+var hp_label: Label
+var score_label: Label
+var combo_label: Label
+var wave_label: Label
+var banner: Label
+var announce: Label
+var marker: Label
+var marker_t := 0.0
+var vignette: ColorRect
+var hurt_a := 0.0
+var death: Control
+var death_info: Label
+var shown_score := 0.0
 
 
 func _ready() -> void:
@@ -133,7 +157,121 @@ func _ready() -> void:
 	click.offset_bottom = -30.0
 	click.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(click)
+
+	vignette = ColorRect.new()
+	vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vs := Shader.new()
+	vs.code = VIGNETTE
+	var vm := ShaderMaterial.new()
+	vm.shader = vs
+	vignette.material = vm
+	root.add_child(vignette)
+	root.move_child(vignette, 1)
+
+	var hpbox := Control.new()
+	hpbox.anchor_top = 1.0
+	hpbox.anchor_bottom = 1.0
+	hpbox.offset_left = 18.0
+	hpbox.offset_top = -92.0
+	hpbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hpbox)
+	var hpbg := ColorRect.new()
+	hpbg.color = Color(0, 0, 0, 0.45)
+	hpbg.size = Vector2(260, 20)
+	hpbg.position = Vector2(0, 32)
+	hpbox.add_child(hpbg)
+	hp_fill = ColorRect.new()
+	hp_fill.size = Vector2(260, 20)
+	hp_fill.color = Color(0.4, 1.0, 0.45)
+	hpbg.add_child(hp_fill)
+	hp_label = _label("100", 28)
+	hpbox.add_child(hp_label)
+
+	var tr := VBoxContainer.new()
+	tr.anchor_left = 1.0
+	tr.anchor_right = 1.0
+	tr.offset_left = -320.0
+	tr.offset_right = -18.0
+	tr.offset_top = 10.0
+	tr.add_theme_constant_override("separation", -6)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(tr)
+	score_label = _label("0", 40)
+	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tr.add_child(score_label)
+	combo_label = _label("", 26, Color(1.0, 0.8, 0.3))
+	combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tr.add_child(combo_label)
+	wave_label = _label("", 18, Color(1, 1, 1, 0.8))
+	wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tr.add_child(wave_label)
+
+	banner = _label("", 72)
+	banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	banner.offset_left = -400.0
+	banner.offset_right = 400.0
+	banner.offset_top = 110.0
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.pivot_offset = Vector2(400, 45)
+	banner.modulate.a = 0.0
+	root.add_child(banner)
+
+	announce = _label("", 46, Color(1.0, 0.45, 0.3))
+	announce.set_anchors_preset(Control.PRESET_CENTER)
+	announce.offset_left = -400.0
+	announce.offset_right = 400.0
+	announce.offset_top = -170.0
+	announce.offset_bottom = -110.0
+	announce.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	announce.pivot_offset = Vector2(400, 30)
+	announce.modulate.a = 0.0
+	root.add_child(announce)
+
+	marker = _label("x", 30)
+	marker.set_anchors_preset(Control.PRESET_CENTER)
+	marker.offset_left = -20.0
+	marker.offset_right = 20.0
+	marker.offset_top = -24.0
+	marker.offset_bottom = 16.0
+	marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	marker.modulate.a = 0.0
+	root.add_child(marker)
+
+	death = Control.new()
+	death.set_anchors_preset(Control.PRESET_FULL_RECT)
+	death.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	death.visible = false
+	root.add_child(death)
+	var dbg := ColorRect.new()
+	dbg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dbg.color = Color(0.35, 0.0, 0.0, 0.45)
+	dbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	death.add_child(dbg)
+	var dl := _label("you died", 96, Color(1.0, 0.3, 0.25))
+	dl.set_anchors_preset(Control.PRESET_CENTER)
+	dl.offset_left = -400.0
+	dl.offset_right = 400.0
+	dl.offset_top = -110.0
+	dl.offset_bottom = 0.0
+	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	death.add_child(dl)
+	death_info = _label("", 26)
+	death_info.set_anchors_preset(Control.PRESET_CENTER)
+	death_info.offset_left = -400.0
+	death_info.offset_right = 400.0
+	death_info.offset_top = 10.0
+	death_info.offset_bottom = 90.0
+	death_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	death.add_child(death_info)
+
 	player.trick.connect(popup)
+	player.hurt_taken.connect(func(a: float) -> void: hurt_a = minf(hurt_a + a / 25.0, 1.0))
+	horde.killed.connect(func(t: String, pts: int) -> void: popup(t + "  " + str(pts), 0.0, Color(1.0, 0.55, 0.4)))
+	horde.streak.connect(_streak)
+	horde.wave_started.connect(func(n: int) -> void: _banner("wave " + str(n), Color(1.0, 0.4, 0.35)))
+	horde.wave_cleared.connect(func(n: int) -> void: _banner("wave " + str(n) + " cleared", Color(0.5, 1.0, 0.5)))
+	gun.hit.connect(_hit)
 
 
 func _label(text: String, size: int, color := Color.WHITE) -> Label:
@@ -168,20 +306,73 @@ func _process(delta: float) -> void:
 	lines.material.set_shader_parameter("amount", clampf((s - 24.0) / 45.0, 0.0, 1.0))
 	click.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not get_tree().paused
 	best_cd -= delta
+	var hp: float = player.hp
+	hp_fill.size.x = 260.0 * hp / 100.0
+	hp_fill.color = Color(1.0, 0.3, 0.25).lerp(Color(0.4, 1.0, 0.45), clampf((hp - 20.0) / 50.0, 0.0, 1.0))
+	hp_label.text = str(ceili(hp))
+	shown_score = lerpf(shown_score, float(horde.score), 1.0 - exp(-10.0 * delta))
+	score_label.text = str(roundi(shown_score))
+	combo_label.text = ("x%.2f" % horde.combo).trim_suffix("0").trim_suffix("0").trim_suffix(".") if horde.combo > 1.01 else ""
+	if horde.enabled:
+		wave_label.text = ("wave %d  ·  %d left" % [horde.wave, horde.left()]) if horde.fighting else "next wave soon"
+	else:
+		wave_label.text = "sandbox"
+	marker_t -= delta
+	marker.modulate.a = clampf(marker_t / 0.12, 0.0, 1.0)
+	hurt_a = maxf(hurt_a - delta * 1.2, 0.0)
+	var low := clampf((35.0 - hp) / 35.0, 0.0, 1.0) * (0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.008))
+	vignette.material.set_shader_parameter("amount", maxf(hurt_a, low))
 	hint_t += delta
 	if hint_t > 40.0:
 		hint.modulate.a = maxf(hint.modulate.a - delta * 0.5, 0.0)
 
 
-func popup(text: String, gain := 0.0) -> void:
+func _hit(kill: bool, head: bool) -> void:
+	marker_t = 0.18 if kill else 0.1
+	marker.add_theme_color_override("font_color", Color(1.0, 0.25, 0.2) if kill else (Color(1.0, 0.85, 0.3) if head else Color.WHITE))
+
+
+func _streak(n: int) -> void:
+	announce.text = STREAKS[mini(n, STREAKS.size() - 1)]
+	_punch(announce, 1.6)
+
+
+func _banner(text: String, c: Color) -> void:
+	banner.text = text
+	banner.add_theme_color_override("font_color", c)
+	_punch(banner, 2.2)
+
+
+func _punch(l: Label, hold: float) -> void:
+	if l.has_meta("tw"):
+		(l.get_meta("tw") as Tween).kill()
+	l.modulate.a = 1.0
+	l.scale = Vector2.ONE * 1.6
+	var tw := l.create_tween()
+	l.set_meta("tw", tw)
+	tw.tween_property(l, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(hold)
+	tw.tween_property(l, "modulate:a", 0.0, 0.4)
+
+
+func show_death(score: int, wave: int) -> void:
+	death.visible = true
+	death_info.text = "score %d  ·  wave %d  ·  best %d" % [score, wave, main.best_score]
+
+
+func hide_death() -> void:
+	death.visible = false
+
+
+func popup(text: String, gain := 0.0, color := Color(1.0, 0.95, 0.6)) -> void:
 	var t := text
 	if gain > 0.05:
 		t += "  +" + str(maxi(1, roundi(gain / STUD)))
-	var l := _label(t, 24, Color(1.0, 0.95, 0.6))
+	var l := _label(t, 24, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	feed.add_child(l)
 	feed.move_child(l, 0)
-	while feed.get_child_count() > 4:
+	while feed.get_child_count() > 5:
 		var old := feed.get_child(feed.get_child_count() - 1)
 		feed.remove_child(old)
 		old.queue_free()

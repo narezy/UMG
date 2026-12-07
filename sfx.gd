@@ -3,6 +3,8 @@ extends Node
 const RATE := 22050
 
 var player: CharacterBody3D
+var gun: Node3D
+var horde: Node3D
 var sounds := {}
 var wind: AudioStreamPlayer
 var scrape: AudioStreamPlayer
@@ -18,6 +20,13 @@ func _ready() -> void:
 	sounds.dash = _make(_sweep(0.3), -7.0)
 	sounds.slam = _make(_mix(_chirp(0.45, 90.0, 30.0, 8.0, 0.9), _noise(0.4, 0.08, 9.0, 0.6)), -3.0)
 	sounds.trick = _make(_mix(_chirp(0.22, 880.0, 880.0, 12.0, 0.25), _chirp(0.22, 1320.0, 1320.0, 12.0, 0.18)), -14.0)
+	sounds.shot = _make(_mix(_noise(0.12, 0.5, 30.0, 0.6), _chirp(0.1, 180.0, 60.0, 30.0, 0.7)), -10.0)
+	sounds.shotgun = _make(_mix(_noise(0.45, 0.35, 9.0, 0.8), _chirp(0.35, 120.0, 35.0, 10.0, 0.9)), -3.0)
+	sounds.hit = _make(_chirp(0.05, 1500.0, 1100.0, 60.0, 0.4), -12.0)
+	sounds.kill = _make(_mix(_noise(0.3, 0.2, 12.0, 0.7), _chirp(0.3, 220.0, 50.0, 12.0, 0.8)), -4.0)
+	sounds.hurt = _make(_mix(_chirp(0.25, 160.0, 70.0, 12.0, 0.8), _noise(0.2, 0.3, 20.0, 0.4)), -4.0)
+	sounds.horn = _make(_mix(_chirp(1.2, 110.0, 110.0, 2.5, 0.5), _chirp(1.2, 165.0, 165.0, 2.5, 0.35)), -6.0)
+	sounds.die = _make(_chirp(1.4, 300.0, 40.0, 2.0, 0.8), -4.0)
 	wind = _make(_loop(2.0, 0.035), -60.0, true)
 	scrape = _make(_loop(1.0, 0.2), -60.0, true)
 	player.jumped.connect(_on_jump)
@@ -28,6 +37,14 @@ func _ready() -> void:
 	player.slammed.connect(play.bind("dash", 0.0, 0.6))
 	player.slam_landed.connect(func(_p: float) -> void: play("slam"))
 	player.wallrun_started.connect(play.bind("wall", -6.0, 0.8))
+	gun.shot.connect(func(alt: bool) -> void: play("shotgun" if alt else "shot"))
+	gun.hit.connect(func(kill: bool, _h: bool) -> void:
+		if not kill:
+			play("hit"))
+	horde.killed.connect(func(_t: String, _p: int) -> void: play("kill"))
+	horde.wave_started.connect(func(_n: int) -> void: play("horn"))
+	player.hurt_taken.connect(func(_a: float) -> void: play("hurt"))
+	player.died.connect(play.bind("die"))
 	player.trick.connect(func(_t: String, _g: float) -> void: play("trick"))
 
 

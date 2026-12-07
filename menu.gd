@@ -1,11 +1,12 @@
 extends CanvasLayer
 
-const CONTROLS := "wasd move · space or mouse wheel jump · ctrl slide · shift dash · q slam · r respawn · f11 fullscreen\ngamepad: a jump · b or lt slide · x, rb or rt dash · lb slam · back respawn"
+const CONTROLS := "wasd move · space or wheel jump · ctrl slide · shift dash · q slam · lmb shoot · rmb or e shotgun (it pushes you) · v camera · r respawn · f11 fullscreen\ngamepad: a jump · b slide · x or rb dash · lb slam · rt shoot · lt shotgun · y camera · back respawn"
 
 var main: Node
 var box: Control
 var resume: Button
 var fullscreen: CheckButton
+var checks: Array[CheckButton] = []
 
 
 func _ready() -> void:
@@ -38,11 +39,10 @@ func _ready() -> void:
 	_slider(v, "stick sensitivity", 0.2, 3.0, 0.05, "pad")
 	_slider(v, "fov", 70.0, 120.0, 1.0, "fov")
 	_slider(v, "volume", 0.0, 1.0, 0.01, "volume")
-	fullscreen = CheckButton.new()
-	fullscreen.text = "fullscreen"
-	fullscreen.add_theme_font_size_override("font_size", 18)
-	fullscreen.toggled.connect(func(on: bool) -> void: main.set_setting("fullscreen", on))
-	v.add_child(fullscreen)
+	fullscreen = _check(v, "fullscreen", "fullscreen")
+	checks.append(_check(v, "ps1 graphics", "ps1"))
+	checks.append(_check(v, "evil dudes", "enemies"))
+	checks.append(_check(v, "third person", "third"))
 	var c := _label(CONTROLS, 14, Color(1, 1, 1, 0.55))
 	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(c)
@@ -102,6 +102,16 @@ func _slider(parent: Control, text: String, lo: float, hi: float, step: float, k
 	parent.add_child(row)
 
 
+func _check(parent: Control, text: String, key: String) -> CheckButton:
+	var c := CheckButton.new()
+	c.text = text
+	c.set_meta("key", key)
+	c.add_theme_font_size_override("font_size", 18)
+	c.toggled.connect(func(on: bool) -> void: main.set_setting(key, on))
+	parent.add_child(c)
+	return c
+
+
 func _fmt(x: float, step: float) -> String:
 	return str(roundi(x)) if step >= 1.0 else "%.2f" % x
 
@@ -111,6 +121,8 @@ func open() -> void:
 		return
 	box.visible = true
 	fullscreen.set_pressed_no_signal(bool(main.settings.fullscreen))
+	for c in checks:
+		c.set_pressed_no_signal(bool(main.settings[c.get_meta("key")]))
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	resume.grab_focus()

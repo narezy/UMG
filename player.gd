@@ -8,6 +8,10 @@ signal slammed
 signal slide_started
 signal wallrun_started
 signal trick(text: String, gain: float)
+signal hurt_taken(amount: float)
+signal died
+
+const Avatar := preload("res://avatar.gd")
 
 const RUN_SPEED := 12.0
 const CROUCH_SPEED := 4.5
@@ -79,11 +83,24 @@ const CROUCH_H := 1.0
 const EYE_STAND := 1.62
 const EYE_CROUCH := 0.8
 const PAD_LOOK := 3.2
+const HP_MAX := 100.0
+const REGEN_DELAY := 3.0
+const REGEN := 22.0
+const CAM_DIST := 3.4
+const CAM_OFFSET := Vector3(0.6, 0.35, 0.0)
 
 var sens := 0.0022
 var pad_sens := 1.0
 var base_fov := 95.0
 var input_enabled := true
+var avatar: Avatar
+var hp := HP_MAX
+var dead := false
+var hurt_t := 9.0
+var impulse := Vector3.ZERO
+var cam_dist := 0.0
+var cam_target := 0.0
+var face_yaw := 0.0
 
 var head: Node3D
 var cam: Camera3D
@@ -146,6 +163,11 @@ func _ready() -> void:
 	cam.far = 2500.0
 	head.add_child(cam)
 	cam.current = true
+	avatar = Avatar.new()
+	add_child(avatar)
+	avatar.visible = false
+	collision_layer = 4
+	collision_mask = 1
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.5
 	max_slides = 6
@@ -173,6 +195,37 @@ func respawn(pos: Vector3, yaw: float) -> void:
 	turn_left = 0.0
 	stamina = STAMINA_MAX
 	air_jumps = MAX_AIR_JUMPS
+	hp = HP_MAX
+	dead = false
+	input_enabled = true
+	impulse = Vector3.ZERO
+	hurt_t = 9.0
+
+
+func hurt(amount: float, push: Vector3) -> void:
+	if dead:
+		return
+	hp -= amount
+	hurt_t = 0.0
+	impulse += push
+	shake = maxf(shake, 0.25)
+	roll_kick += randf_range(-1.0, 1.0) * deg_to_rad(6.0)
+	hurt_taken.emit(amount)
+	if hp <= 0.0:
+		hp = 0.0
+		dead = true
+		input_enabled = false
+		sliding = false
+		wallrunning = false
+		died.emit()
+
+
+func set_third_person(on: bool) -> void:
+	cam_target = CAM_DIST if on else 0.0
+
+
+func third_person() -> bool:
+	return cam_dist > 0.6
 
 
 func horizontal_speed() -> float:
@@ -191,6 +244,9 @@ func _physics_process(delta: float) -> void:
 	var jumped_now := false
 
 	jump_buf = JUMP_BUFFER if jp else jump_buf - delta
+	hurt_t += delta
+	if hurt_t > REGEN_DELAY and not dead:
+		hp = minf(HP_MAX, hp + REGEN * delta)
 	slam_window -= delta
 	slide_t += delta
 	slide_cd -= delta
@@ -271,6 +327,21 @@ func _physics_process(delta: float) -> void:
 				"air":
 					hv = _air_jump(hv, wish)
 			on_floor = false
+
+	if impulse != Vector3.ZERO:
+		hv += Vector3(impulse.x, 0.0, impulse.z)
+		if impulse.y > 0.0:
+			velocity.y = maxf(velocity.y, 0.0) + impulse.y
+			if on_floor:
+				on_floor = false
+				coyote = 0.0
+				jumped_now = true
+			if wallrunning:
+				_end_wallrun()
+			slamming = false
+		else:
+			velocity.y += impulse.y
+		impulse = Vector3.ZERO
 
 	if dash_t > 0.0:
 		dash_t -= delta
@@ -444,6 +515,7 @@ func _air_jump(hv: Vector3, wish: Vector3) -> Vector3:
 	velocity.y = AIR_JUMP_V
 	slamming = false
 	fov_kick = maxf(fov_kick, 4.0)
+	avatar.on_air_jump()
 	jumped.emit("air")
 	return hv
 
@@ -467,6 +539,7 @@ func _wall_jump(hv: Vector3, wall: Dictionary) -> Vector3:
 	roll_kick = signf(n.dot(global_basis.x)) * deg_to_rad(7.0)
 	fov_kick = maxf(fov_kick, 7.0)
 	shake = maxf(shake, 0.1)
+	avatar.on_wall(-signf(n.dot(global_basis.x)))
 	jumped.emit("wall")
 	return hv
 
@@ -581,6 +654,7 @@ func _nearest_wall() -> Dictionary:
 func _land(pre: Vector3) -> void:
 	var impact := -pre.y
 	landed.emit(impact)
+	avatar.on_land(impact)
 	land_dip = clampf(impact * 0.01, 0.0, 0.35)
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
 	var n := get_floor_normal()
@@ -632,7 +706,51 @@ func _ceiling_blocked() -> bool:
 	return not space.intersect_ray(q).is_empty()
 
 
+func _update_camera(delta: float) -> void:
+	cam_dist = lerpf(cam_dist, cam_target, 1.0 - exp(-10.0 * delta))
+	if cam_dist < 0.02:
+		cam_dist = 0.0
+	var tp := third_person()
+	avatar.visible = tp
+	if cam_dist <= 0.0:
+		cam.position = Vector3.ZERO
+		return
+	var k := clampf(cam_dist / 1.0, 0.0, 1.0)
+	var pivot := head.global_position.lerp(global_position + Vector3.UP * 1.55, k)
+	var off := CAM_OFFSET * clampf(cam_dist / 1.5, 0.0, 1.0) + Vector3(0, 0, cam_dist)
+	var to := pivot + head.global_basis * off
+	var q := PhysicsRayQueryParameters3D.create(pivot, to + (to - pivot).normalized() * 0.25, 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		var d: float = maxf(pivot.distance_to(hit.position) - 0.3, 0.0)
+		to = pivot + (to - pivot).normalized() * minf(d, pivot.distance_to(to))
+	cam.global_position = to
+
+
+func _animate_avatar(delta: float) -> void:
+	if not avatar.visible:
+		return
+	var hv := Vector3(velocity.x, 0.0, velocity.z)
+	var want := 0.0
+	if avatar.aim < 0.5 and hv.length() > 1.5:
+		want = wrapf(atan2(-hv.x, -hv.z) - rotation.y, -PI, PI)
+		if absf(want) > 2.4 and not wallrunning and not sliding:
+			want = 0.0
+	face_yaw = lerp_angle(face_yaw, want, 1.0 - exp(-12.0 * delta))
+	avatar.rotation.y = face_yaw
+	avatar.look = head.rotation.x
+	var side := 0.0
+	if wallrunning:
+		side = -signf(wall_n.dot(avatar.global_basis.x))
+	avatar.animate(delta, {
+		"speed": hv.length(), "vy": velocity.y, "on_floor": is_on_floor(), "sliding": sliding,
+		"crouched": crouched, "dashing": dash_t > 0.0, "slamming": slamming, "dead": dead, "wallrun": side,
+	})
+
+
 func _process(delta: float) -> void:
+	_update_camera(delta)
+	_animate_avatar(delta)
 	if input_enabled:
 		var lv := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 		if lv != Vector2.ZERO:
@@ -653,13 +771,15 @@ func _process(delta: float) -> void:
 		roll += deg_to_rad(-3.0)
 	if input_enabled:
 		roll -= Input.get_axis("left", "right") * deg_to_rad(1.2)
+	if dead:
+		roll += 0.6
 	cam.rotation.z = lerpf(cam.rotation.z, roll, 1.0 - exp(-10.0 * delta))
 	var bob_target := 0.0
 	if is_on_floor() and not sliding and spd > 1.0:
 		bob_t += delta * minf(spd, 20.0) * 0.85
 		bob_target = sin(bob_t) * 0.035 * clampf(spd / RUN_SPEED, 0.0, 1.0)
 	bob = lerpf(bob, bob_target, 1.0 - exp(-14.0 * delta))
-	eye = lerpf(eye, eye_target, 1.0 - exp(-14.0 * delta))
+	eye = lerpf(eye, eye_target if not dead else 0.35, 1.0 - exp(-(14.0 if not dead else 4.0) * delta))
 	land_dip = lerpf(land_dip, 0.0, 1.0 - exp(-9.0 * delta))
 	head.position.y = eye - land_dip + bob
 	shake = maxf(shake - delta, 0.0)

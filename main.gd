@@ -1,42 +1,99 @@
-extends Node3D
+extends Node
 
 const Player := preload("res://player.gd")
 const World := preload("res://world.gd")
 const Hud := preload("res://hud.gd")
 const Menu := preload("res://menu.gd")
 const Sfx := preload("res://sfx.gd")
+const Fx := preload("res://fx.gd")
+const Gun := preload("res://gun.gd")
+const Horde := preload("res://horde.gd")
+const POST := preload("res://post.gdshader")
 const SPAWN := Vector3(0.0, 0.5, 0.0)
 const CFG_PATH := "user://settings.cfg"
 const BASE_SENS := 0.0022
+const PS1_HEIGHT := 240.0
 
-var settings := {"sens": 1.0, "pad": 1.0, "fov": 95.0, "volume": 0.8, "fullscreen": false}
+var settings := {
+	"sens": 1.0, "pad": 1.0, "fov": 95.0, "volume": 0.8, "fullscreen": false,
+	"ps1": true, "enemies": true, "third": false,
+}
 var best := 0.0
+var best_score := 0
+var view: SubViewport
+var screen: TextureRect
+var env: Environment
+var sun: DirectionalLight3D
 var player: Player
+var fx: Fx
+var gun: Gun
+var horde: Horde
 var hud: Hud
 var menu: Menu
 var sfx: Sfx
+var stop_until := 0
+var slow_until := 0
+var death_t := 0.0
 
 
 func _ready() -> void:
 	_inputs()
 	_load()
+	view = SubViewport.new()
+	view.own_world_3d = true
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.audio_listener_enable_3d = true
+	add_child(view)
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
+	screen = TextureRect.new()
+	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	screen.stretch_mode = TextureRect.STRETCH_SCALE
+	screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.texture = view.get_texture()
+	var pm := ShaderMaterial.new()
+	pm.shader = POST
+	screen.material = pm
+	layer.add_child(screen)
 	_environment()
 	var world := World.new()
-	add_child(world)
+	view.add_child(world)
 	world.build()
+	fx = Fx.new()
+	view.add_child(fx)
 	player = Player.new()
-	add_child(player)
+	view.add_child(player)
+	fx.blob(player, 1.3)
+	gun = Gun.new()
+	gun.player = player
+	gun.fx = fx
+	player.add_child(gun)
+	horde = Horde.new()
+	horde.player = player
+	horde.fx = fx
+	view.add_child(horde)
 	respawn()
 	sfx = Sfx.new()
 	sfx.player = player
+	sfx.gun = gun
+	sfx.horde = horde
 	add_child(sfx)
 	hud = Hud.new()
 	hud.player = player
 	hud.main = self
+	hud.horde = horde
+	hud.gun = gun
 	add_child(hud)
 	menu = Menu.new()
 	menu.main = self
 	add_child(menu)
+	player.died.connect(_on_died)
+	horde.killed.connect(func(_t: String, _p: int) -> void: hitstop(45))
+	horde.wave_cleared.connect(func(_n: int) -> void: slowmo(900))
+	get_viewport().size_changed.connect(_resize)
 	_apply()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -51,15 +108,18 @@ func _inputs() -> void:
 	_act("look_up", [], [], [[JOY_AXIS_RIGHT_Y, -1.0]])
 	_act("look_down", [], [], [[JOY_AXIS_RIGHT_Y, 1.0]])
 	_act("jump", [KEY_SPACE], [JOY_BUTTON_A], [])
-	_act("crouch", [KEY_CTRL, KEY_C], [JOY_BUTTON_B, JOY_BUTTON_RIGHT_STICK], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
-	_act("dash", [KEY_SHIFT], [JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
+	_act("crouch", [KEY_CTRL, KEY_C], [JOY_BUTTON_B, JOY_BUTTON_RIGHT_STICK], [])
+	_act("dash", [KEY_SHIFT], [JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER], [])
 	_act("slam", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
+	_act("shoot", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]], [MOUSE_BUTTON_LEFT])
+	_act("alt", [KEY_E], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], [MOUSE_BUTTON_RIGHT])
+	_act("view", [KEY_V], [JOY_BUTTON_Y], [])
 	_act("reset", [KEY_R], [JOY_BUTTON_BACK], [])
 	_act("pause", [KEY_ESCAPE], [JOY_BUTTON_START], [])
 	_act("fullscreen", [KEY_F11], [], [])
 
 
-func _act(action: String, keys: Array, buttons: Array, axes: Array) -> void:
+func _act(action: String, keys: Array, buttons: Array, axes: Array, mouse: Array = []) -> void:
 	if InputMap.has_action(action):
 		InputMap.erase_action(action)
 	InputMap.add_action(action, 0.2)
@@ -78,6 +138,10 @@ func _act(action: String, keys: Array, buttons: Array, axes: Array) -> void:
 		e.axis = a[0]
 		e.axis_value = a[1]
 		InputMap.action_add_event(action, e)
+	for m: MouseButton in mouse:
+		var e := InputEventMouseButton.new()
+		e.button_index = m
+		InputMap.action_add_event(action, e)
 
 
 func _environment() -> void:
@@ -89,7 +153,7 @@ func _environment() -> void:
 	sm.sun_angle_max = 12.0
 	var sky := Sky.new()
 	sky.sky_material = sm
-	var env := Environment.new()
+	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -99,17 +163,30 @@ func _environment() -> void:
 	env.tonemap_exposure = 1.05
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.7, 0.83, 0.97)
-	env.fog_density = 0.0011
 	env.fog_sky_affect = 0.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_hdr_threshold = 1.2
 	var we := WorldEnvironment.new()
 	we.environment = env
-	add_child(we)
-	var sun := DirectionalLight3D.new()
+	view.add_child(we)
+	sun = DirectionalLight3D.new()
 	sun.rotation = Vector3(deg_to_rad(-52.0), deg_to_rad(32.0), 0.0)
 	sun.light_energy = 1.15
-	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 180.0
-	add_child(sun)
+	view.add_child(sun)
+
+
+func _resize() -> void:
+	var ws := Vector2(get_window().size)
+	if ws.y < 1.0:
+		return
+	if settings.ps1:
+		var h := PS1_HEIGHT
+		view.size = Vector2i(roundi(h * ws.x / ws.y), int(h))
+	else:
+		view.size = Vector2i(ws)
+	RenderingServer.global_shader_parameter_set("ps1_res", Vector2(view.size))
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -129,8 +206,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("pause"):
 		menu.open()
 		get_viewport().set_input_as_handled()
-	elif e.is_action_pressed("reset"):
+	elif e.is_action_pressed("reset") and not player.dead:
 		respawn()
+	elif e.is_action_pressed("view"):
+		set_setting("third", not settings.third)
 	elif e.is_action_pressed("fullscreen"):
 		set_setting("fullscreen", not settings.fullscreen)
 
@@ -142,14 +221,44 @@ func _notification(what: int) -> void:
 		save()
 
 
-func _process(_delta: float) -> void:
-	if player.global_position.y < -60.0:
+func _process(delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	var ts := 1.0
+	if now < slow_until:
+		ts = 0.3
+	if now < stop_until:
+		ts = 0.05
+	Engine.time_scale = ts
+	if player.global_position.y < -60.0 and not player.dead:
 		respawn()
 	var s := player.horizontal_speed()
 	if s > best and player.dash_t <= 0.0:
 		if s > 25.0 and s > best + 0.05:
 			hud.new_best()
 		best = s
+	if horde.score > best_score:
+		best_score = horde.score
+	if player.dead:
+		death_t -= delta / maxf(ts, 0.01)
+		if death_t <= 0.0:
+			hud.hide_death()
+			horde.reset()
+			respawn()
+
+
+func hitstop(ms: int) -> void:
+	stop_until = Time.get_ticks_msec() + ms
+
+
+func slowmo(ms: int) -> void:
+	slow_until = Time.get_ticks_msec() + ms
+
+
+func _on_died() -> void:
+	death_t = 3.0
+	slowmo(1200)
+	hud.show_death(horde.score, horde.wave)
+	save()
 
 
 func respawn() -> void:
@@ -165,10 +274,22 @@ func _apply() -> void:
 	player.sens = BASE_SENS * float(settings.sens)
 	player.pad_sens = float(settings.pad)
 	player.base_fov = float(settings.fov)
+	player.set_third_person(bool(settings.third))
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(settings.volume), 0.0001)))
+	var ps1 := bool(settings.ps1)
+	RenderingServer.global_shader_parameter_set("ps1_on", 1.0 if ps1 else 0.0)
+	(screen.material as ShaderMaterial).set_shader_parameter("enabled", ps1)
+	view.msaa_3d = Viewport.MSAA_DISABLED if ps1 else Viewport.MSAA_2X
+	sun.shadow_enabled = not ps1
+	env.fog_density = 0.0035 if ps1 else 0.0011
+	var on := bool(settings.enemies)
+	if horde.enabled != on:
+		horde.enabled = on
+		horde.reset()
 	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 	if DisplayServer.window_get_mode() != mode:
 		DisplayServer.window_set_mode(mode)
+	_resize()
 
 
 func _load() -> void:
@@ -178,6 +299,7 @@ func _load() -> void:
 	for k: String in settings:
 		settings[k] = cfg.get_value("settings", k, settings[k])
 	best = float(cfg.get_value("records", "best", 0.0))
+	best_score = int(cfg.get_value("records", "score", 0))
 
 
 func save() -> void:
@@ -185,6 +307,7 @@ func save() -> void:
 	for k: String in settings:
 		cfg.set_value("settings", k, settings[k])
 	cfg.set_value("records", "best", best)
+	cfg.set_value("records", "score", best_score)
 	cfg.save(CFG_PATH)
 
 
