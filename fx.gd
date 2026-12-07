@@ -114,7 +114,7 @@ func gib(pieces: Array, push: Vector3) -> void:
 	for pc: Dictionary in pieces:
 		var rb := RigidBody3D.new()
 		rb.collision_layer = 8
-		rb.collision_mask = 1
+		rb.collision_mask = 1 | 16
 		var mi := MeshInstance3D.new()
 		mi.mesh = pc.mesh
 		mi.material_override = Look.flat()
@@ -170,6 +170,57 @@ func pillar(pos: Vector3, c: Color) -> void:
 	var tw := mi.create_tween()
 	tw.tween_property(mi, "scale", Vector3(0.0, 1.0, 0.0), 0.5).set_ease(Tween.EASE_IN)
 	tw.tween_callback(mi.queue_free)
+
+
+func brick_mesh() -> MeshInstance3D:
+	var m := BoxMesh.new()
+	m.size = Vector3(0.9, 0.45, 0.45)
+	return _glow_mesh(m, Color(0.85, 0.25, 0.2), 0.4)
+
+
+func rope() -> MeshInstance3D:
+	var m := BoxMesh.new()
+	m.size = Vector3(0.05, 0.05, 1.0)
+	var mi := _glow_mesh(m, Color(0.4, 0.95, 1.0), 2.5)
+	mi.visible = false
+	return mi
+
+
+func stretch(mi: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	if d.length() < 0.05:
+		mi.visible = false
+		return
+	mi.visible = true
+	var bs := _look_basis(d)
+	mi.global_transform = Transform3D(Basis(bs.x, bs.y, bs.z * d.length()), (a + b) * 0.5)
+
+
+func explosion(pos: Vector3, radius: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.6, 0.25)
+	l.light_energy = 12.0
+	l.omni_range = radius * 3.0
+	add_child(l)
+	l.global_position = pos + Vector3.UP
+	var s := SphereMesh.new()
+	s.radius = 1.0
+	s.height = 2.0
+	s.radial_segments = 10
+	s.rings = 5
+	var ball := _glow_mesh(s, Color(1.0, 0.75, 0.3), 4.0)
+	ball.global_position = pos + Vector3.UP * 0.5
+	ball.scale = Vector3.ONE * 0.3
+	var tw := ball.create_tween()
+	tw.tween_property(ball, "scale", Vector3.ONE * radius * 0.7, 0.12).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(l, "light_energy", 0.0, 0.45)
+	tw.tween_property(ball, "scale", Vector3.ZERO, 0.2)
+	tw.tween_callback(ball.queue_free)
+	tw.tween_callback(l.queue_free)
+	burst(pos + Vector3.UP * 0.5, Color(1.0, 0.55, 0.15), 40, 22.0, 0.3, 0.8)
+	burst(pos + Vector3.UP * 0.5, Color(1.0, 0.9, 0.4), 25, 30.0, 0.18, 0.5)
+	burst(pos + Vector3.UP * 0.5, Color(0.25, 0.25, 0.28), 20, 9.0, 0.5, 1.4)
+	shockwave(pos, radius * 1.2)
 
 
 func orb_mesh() -> MeshInstance3D:

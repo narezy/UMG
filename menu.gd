@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-const CONTROLS := "wasd move · space or wheel jump · ctrl slide · shift dash · q slam · lmb shoot · rmb or e shotgun (it pushes you) · v camera · r respawn · f11 fullscreen\ngamepad: a jump · b slide · x or rb dash · lb slam · rt shoot · lt shotgun · y camera · back respawn"
+const CONTROLS := "wasd move · space or wheel jump · ctrl slide · shift dash · q slam · lmb shoot · rmb shotgun (it pushes you) · e hook, hold to swing · f kick · v camera · r respawn · f11 fullscreen\ngamepad: a jump · b slide · x dash · lb slam · rt shoot · rb shotgun · lt hook · right stick kick · y camera · back respawn"
 
 var main: Node
 var box: Control

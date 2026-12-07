@@ -13,6 +13,9 @@ var angry := false
 var look := 0.0
 var aim := 0.0
 var punch := 0.0
+var kick := 0.0
+var style := ""
+var head_scale := 1.0
 var meshes: Array[MeshInstance3D] = []
 
 var body: Node3D
@@ -45,6 +48,7 @@ func _ready() -> void:
 	torso = _pivot(body, Vector3.ZERO)
 	_part(torso, Vector3(0, S, 0), Vector3(2.0 * S, 2.0 * S, S), shirt_color)
 	head = _pivot(torso, Vector3(0, 2.0 * S, 0))
+	head.scale = Vector3.ONE * head_scale
 	_part(head, Vector3(0, 0.6 * S, 0), Vector3(1.2 * S, 1.2 * S, 1.2 * S), skin_color, 0.4 * S)
 	arm_l = _pivot(torso, Vector3(-1.5 * S, 1.75 * S, 0))
 	_part(arm_l, Vector3(0, -0.75 * S, 0), Vector3(S, 2.0 * S, S), skin_color)
@@ -159,6 +163,7 @@ func animate(delta: float, st: Dictionary) -> void:
 	wall_t += delta
 	land = lerpf(land, 0.0, 1.0 - exp(-10.0 * delta))
 	punch = maxf(punch - delta * 3.0, 0.0)
+	kick = maxf(kick - delta * 4.0, 0.0)
 	var tg := {
 		"pos": Vector3.ZERO, "body": Vector3.ZERO, "torso": Vector3.ZERO, "head": Vector3.ZERO,
 		"arm_l": Vector3.ZERO, "arm_r": Vector3.ZERO, "leg_l": Vector3.ZERO, "leg_r": Vector3.ZERO,
@@ -172,6 +177,12 @@ func animate(delta: float, st: Dictionary) -> void:
 		tg.arm_r = (tg.arm_r as Vector3).lerp(Vector3(1.7, 0.0, 0.1), p)
 		tg.arm_l = (tg.arm_l as Vector3).lerp(Vector3(1.4, 0.0, -0.1), p * 0.6)
 		tg.torso += Vector3(-0.2 * p, -0.35 * p, 0.0)
+	if kick > 0.0:
+		var p := sin(kick * PI)
+		tg.leg_r = (tg.leg_r as Vector3).lerp(Vector3(1.9, 0.0, 0.0), p)
+		tg.leg_l = (tg.leg_l as Vector3).lerp(Vector3(-0.3, 0.0, 0.0), p)
+		tg.torso += Vector3(0.35 * p, 0.0, 0.0)
+		tg.arm_l = (tg.arm_l as Vector3).lerp(Vector3(-0.6, 0.0, -0.9), p)
 	var k := 1.0 - exp(-SMOOTH * delta)
 	for key: String in tg:
 		cur[key] = (cur.get(key, tg[key]) as Vector3).lerp(tg[key], k)
@@ -194,6 +205,31 @@ func _auto(tg: Dictionary, delta: float, st: Dictionary) -> void:
 		tg.head = Vector3(-0.3, 0.4, 0)
 		tg.arm_l = Vector3(0.2, 0, -1.2)
 		tg.arm_r = Vector3(-0.3, 0, 1.0)
+		return
+	if st.get("flying", false):
+		var w := sin(t * 26.0)
+		tg.arm_l = Vector3(2.8 + w * 0.6, 0, -0.7 - w * 0.3)
+		tg.arm_r = Vector3(2.8 - w * 0.6, 0, 0.7 + w * 0.3)
+		tg.leg_l = Vector3(0.6 + sin(t * 21.0) * 0.7, 0, -0.25)
+		tg.leg_r = Vector3(0.6 - sin(t * 21.0) * 0.7, 0, 0.25)
+		tg.head = Vector3(-0.4, sin(t * 17.0) * 0.4, 0)
+		return
+	if st.get("down", false):
+		tg.arm_l = Vector3(0.3, 0, -1.3)
+		tg.arm_r = Vector3(0.3, 0, 1.3)
+		tg.leg_l = Vector3(0.1, 0, -0.3)
+		tg.leg_r = Vector3(-0.1, 0, 0.3)
+		tg.head = Vector3(0, sin(t * 9.0) * 0.5, 0)
+		return
+	if st.get("dance", false):
+		var b := sin(t * 9.0)
+		tg.pos = Vector3(0, absf(b) * 0.25, 0)
+		tg.body = Vector3(0, sin(t * 4.5) * 0.6, b * 0.15)
+		tg.arm_l = Vector3(3.0, 0, -0.4 + b * 0.6)
+		tg.arm_r = Vector3(3.0, 0, 0.4 + b * 0.6)
+		tg.leg_l = Vector3(maxf(b, 0.0) * 1.0, 0, -0.15)
+		tg.leg_r = Vector3(maxf(-b, 0.0) * 1.0, 0, 0.15)
+		tg.head = Vector3(0, 0, -b * 0.3)
 		return
 	if st.get("wallrun", 0.0) != 0.0:
 		var side: float = st.wallrun
@@ -250,6 +286,7 @@ func _auto(tg: Dictionary, delta: float, st: Dictionary) -> void:
 		tg.arm_r = Vector3(clampf(0.5 * k + s * 0.85 * k, -0.6, 1.75), 0, -0.22 * k)
 		tg.torso = Vector3(-0.14 * k, s * 0.12 * kk, 0)
 		tg.pos = Vector3(0, (absf(cos(phase)) - 0.5) * 0.07 * kk, 0)
+		_style(tg, s, kk)
 	else:
 		var b := sin(t * 1.6)
 		tg.arm_l = Vector3(0.05 + b * 0.03, 0, -0.06)
@@ -264,6 +301,30 @@ func _auto(tg: Dictionary, delta: float, st: Dictionary) -> void:
 		else:
 			tg.arm_r = (tg.arm_r as Vector3).lerp(Vector3(1.0, 0, 1.4), push)
 		tg.torso += Vector3(0, 0, wall_side * 0.25 * push)
+
+
+func _style(tg: Dictionary, s: float, kk: float) -> void:
+	match style:
+		"zombie":
+			tg.arm_l = Vector3(1.55 + s * 0.12, 0, 0.05)
+			tg.arm_r = Vector3(1.55 - s * 0.12, 0, -0.05)
+			tg.body = Vector3(0, 0, s * 0.18)
+			tg.head = Vector3(0, s * 0.25, s * 0.2)
+		"naruto":
+			tg.torso = Vector3(-0.75, 0, 0)
+			tg.arm_l = Vector3(-1.35, 0, -0.25)
+			tg.arm_r = Vector3(-1.35, 0, 0.25)
+			tg.head = Vector3(0.55, 0, 0)
+			tg.leg_l = Vector3(s * 1.3 * kk, 0, 0)
+			tg.leg_r = Vector3(-s * 1.3 * kk, 0, 0)
+		"stomp":
+			tg.body = Vector3(0, 0, s * 0.12)
+			tg.arm_l = Vector3(0.3 - s * 0.4, 0, -0.5)
+			tg.arm_r = Vector3(0.3 + s * 0.4, 0, 0.5)
+			tg.pos = Vector3(0, absf(s) * 0.12, 0)
+		"hop":
+			tg.arm_l = Vector3(0.4, 0, -1.1 - absf(s) * 0.4)
+			tg.arm_r = Vector3(0.4, 0, 1.1 + absf(s) * 0.4)
 
 
 func _air(tg: Dictionary, st: Dictionary) -> void:

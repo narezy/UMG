@@ -8,6 +8,7 @@ const Sfx := preload("res://sfx.gd")
 const Fx := preload("res://fx.gd")
 const Gun := preload("res://gun.gd")
 const Horde := preload("res://horde.gd")
+const Props := preload("res://props.gd")
 const POST := preload("res://post.gdshader")
 const SPAWN := Vector3(0.0, 0.5, 0.0)
 const CFG_PATH := "user://settings.cfg"
@@ -28,6 +29,7 @@ var player: Player
 var fx: Fx
 var gun: Gun
 var horde: Horde
+var props: Props
 var hud: Hud
 var menu: Menu
 var sfx: Sfx
@@ -75,6 +77,12 @@ func _ready() -> void:
 	horde.player = player
 	horde.fx = fx
 	view.add_child(horde)
+	gun.horde = horde
+	props = Props.new()
+	props.horde = horde
+	horde.props = props
+	view.add_child(props)
+	props.build()
 	respawn()
 	sfx = Sfx.new()
 	sfx.player = player
@@ -93,6 +101,9 @@ func _ready() -> void:
 	player.died.connect(_on_died)
 	horde.killed.connect(func(_t: String, _p: int) -> void: hitstop(45))
 	horde.wave_cleared.connect(func(_n: int) -> void: slowmo(900))
+	gun.kicked.connect(func(c: bool) -> void:
+		if c:
+			hitstop(70))
 	get_viewport().size_changed.connect(_resize)
 	_apply()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -108,11 +119,13 @@ func _inputs() -> void:
 	_act("look_up", [], [], [[JOY_AXIS_RIGHT_Y, -1.0]])
 	_act("look_down", [], [], [[JOY_AXIS_RIGHT_Y, 1.0]])
 	_act("jump", [KEY_SPACE], [JOY_BUTTON_A], [])
-	_act("crouch", [KEY_CTRL, KEY_C], [JOY_BUTTON_B, JOY_BUTTON_RIGHT_STICK], [])
-	_act("dash", [KEY_SHIFT], [JOY_BUTTON_X, JOY_BUTTON_RIGHT_SHOULDER], [])
+	_act("crouch", [KEY_CTRL, KEY_C], [JOY_BUTTON_B], [])
+	_act("dash", [KEY_SHIFT], [JOY_BUTTON_X], [])
 	_act("slam", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
 	_act("shoot", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]], [MOUSE_BUTTON_LEFT])
-	_act("alt", [KEY_E], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], [MOUSE_BUTTON_RIGHT])
+	_act("alt", [], [JOY_BUTTON_RIGHT_SHOULDER], [], [MOUSE_BUTTON_RIGHT])
+	_act("hook", [KEY_E], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], [MOUSE_BUTTON_XBUTTON1])
+	_act("kick", [KEY_F], [JOY_BUTTON_RIGHT_STICK], [], [MOUSE_BUTTON_XBUTTON2])
 	_act("view", [KEY_V], [JOY_BUTTON_Y], [])
 	_act("reset", [KEY_R], [JOY_BUTTON_BACK], [])
 	_act("pause", [KEY_ESCAPE], [JOY_BUTTON_START], [])
@@ -243,6 +256,7 @@ func _process(delta: float) -> void:
 		if death_t <= 0.0:
 			hud.hide_death()
 			horde.reset()
+			props.reset()
 			respawn()
 
 

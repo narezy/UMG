@@ -27,6 +27,15 @@ func _ready() -> void:
 	sounds.hurt = _make(_mix(_chirp(0.25, 160.0, 70.0, 12.0, 0.8), _noise(0.2, 0.3, 20.0, 0.4)), -4.0)
 	sounds.horn = _make(_mix(_chirp(1.2, 110.0, 110.0, 2.5, 0.5), _chirp(1.2, 165.0, 165.0, 2.5, 0.35)), -6.0)
 	sounds.die = _make(_chirp(1.4, 300.0, 40.0, 2.0, 0.8), -4.0)
+	sounds.yell = _make(_scream(0.9, 520.0, 380.0), -9.0)
+	sounds.boing = _make(_boing(0.45), -5.0)
+	sounds.kick = _make(_mix(_noise(0.14, 0.5, 30.0, 0.7), _chirp(0.14, 170.0, 55.0, 25.0, 0.9)), -2.0)
+	sounds.whoosh = _make(_sweep(0.18), -12.0)
+	sounds.boom = _make(_mix(_noise(1.1, 0.12, 4.0, 0.9), _chirp(0.8, 70.0, 22.0, 4.0, 0.9)), 0.0)
+	sounds.hook = _make(_mix(_chirp(0.12, 900.0, 2200.0, 20.0, 0.4), _noise(0.1, 0.6, 35.0, 0.3)), -10.0)
+	sounds.splat = _make(_mix(_noise(0.3, 0.55, 13.0, 0.8), _chirp(0.25, 320.0, 70.0, 14.0, 0.6)), -5.0)
+	sounds.blip = _make(_chirp(0.06, 1250.0, 1250.0, 40.0, 0.3), -20.0)
+	sounds.yell.max_polyphony = 3
 	wind = _make(_loop(2.0, 0.035), -60.0, true)
 	scrape = _make(_loop(1.0, 0.2), -60.0, true)
 	player.jumped.connect(_on_jump)
@@ -46,6 +55,18 @@ func _ready() -> void:
 	player.hurt_taken.connect(func(_a: float) -> void: play("hurt"))
 	player.died.connect(play.bind("die"))
 	player.trick.connect(func(_t: String, _g: float) -> void: play("trick"))
+	player.padded.connect(func(kind: String) -> void:
+		if kind == "boost":
+			play("dash", -2.0, 1.3)
+		else:
+			play("boing", 0.0, 1.25 if kind == "jump" else 0.9))
+	gun.kicked.connect(func(c: bool) -> void: play("kick" if c else "whoosh"))
+	gun.hook_fired.connect(play.bind("hook"))
+	horde.boomed.connect(play.bind("boom"))
+	horde.yelled.connect(func(pitch: float) -> void: play("yell", 0.0, pitch * rng.randf_range(0.85, 1.2)))
+	horde.popped.connect(play.bind("splat"))
+	horde.talked.connect(play.bind("blip"))
+	horde.style.connect(func(_t: String, _p: int) -> void: play("trick", 2.0, 1.2))
 
 
 func _on_jump(kind: String) -> void:
@@ -122,6 +143,36 @@ func _noise(length: float, cutoff: float, decay: float, amp: float) -> PackedFlo
 		y += cutoff * (rng.randf_range(-1.0, 1.0) - y)
 		out[i] = y * exp(-t * decay) * minf(t / 0.003, 1.0)
 	return _normalize(out, amp)
+
+
+func _scream(length: float, f0: float, f1: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	var y := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var f := lerpf(f0, f1, t / length) * (1.0 + 0.06 * sin(TAU * 7.0 * t))
+		ph += f / RATE
+		var saw := 2.0 * fmod(ph, 1.0) - 1.0
+		y += 0.35 * (saw - y)
+		var env := minf(t / 0.04, 1.0) * clampf((length - t) / 0.25, 0.0, 1.0)
+		out[i] = y * env
+	return _normalize(out, 0.6)
+
+
+func _boing(length: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var f := 160.0 + 380.0 * (t / length) + 70.0 * sin(TAU * 28.0 * t) * exp(-t * 4.0)
+		ph += TAU * f / RATE
+		out[i] = sin(ph) * exp(-t * 6.0) * minf(t / 0.004, 1.0)
+	return _normalize(out, 0.7)
 
 
 func _sweep(length: float) -> PackedFloat32Array:

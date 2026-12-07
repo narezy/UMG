@@ -17,7 +17,7 @@ void fragment() {
 	COLOR = vec4(1.0, 1.0, 1.0, on * fade * amount * 0.32);
 }
 """
-const HINT := "wasd move  ·  space jump  ·  ctrl slide  ·  shift dash  ·  q slam  ·  lmb shoot  ·  rmb shotgun  ·  v camera  ·  esc menu"
+const HINT := "wasd move  ·  space jump  ·  ctrl slide  ·  shift dash  ·  q slam  ·  lmb shoot  ·  rmb shotgun  ·  e hook (hold)  ·  f kick  ·  v camera  ·  esc menu"
 const VIGNETTE := """shader_type canvas_item;
 uniform float amount = 0.0;
 void fragment() {
@@ -55,6 +55,9 @@ var hurt_a := 0.0
 var death: Control
 var death_info: Label
 var shown_score := 0.0
+var bubbles: Control
+var bubble_box: StyleBoxFlat
+var dot: ColorRect
 
 
 func _ready() -> void:
@@ -73,14 +76,24 @@ func _ready() -> void:
 	lines.material = sm
 	root.add_child(lines)
 
+	bubbles = Control.new()
+	bubbles.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bubbles.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bubbles.draw.connect(_draw_bubbles)
+	root.add_child(bubbles)
+	bubble_box = StyleBoxFlat.new()
+	bubble_box.set_corner_radius_all(10)
+	bubble_box.border_color = Color(0.1, 0.1, 0.13)
+	bubble_box.set_border_width_all(2)
+
 	var title := _label("untitled momentum game", 22)
 	title.position = Vector2(18.0, 12.0)
 	root.add_child(title)
-	var ver := _label("v0.1", 14, Color(1, 1, 1, 0.6))
+	var ver := _label("v0.2", 14, Color(1, 1, 1, 0.6))
 	ver.position = Vector2(20.0, 40.0)
 	root.add_child(ver)
 
-	var dot := ColorRect.new()
+	dot = ColorRect.new()
 	dot.color = Color(1, 1, 1, 0.85)
 	dot.set_anchors_preset(Control.PRESET_CENTER)
 	dot.offset_left = -2.0
@@ -269,6 +282,7 @@ func _ready() -> void:
 	player.hurt_taken.connect(func(a: float) -> void: hurt_a = minf(hurt_a + a / 25.0, 1.0))
 	horde.killed.connect(func(t: String, pts: int) -> void: popup(t + "  " + str(pts), 0.0, Color(1.0, 0.55, 0.4)))
 	horde.streak.connect(_streak)
+	horde.style.connect(func(t: String, pts: int) -> void: popup(t + "  " + str(pts), 0.0, Color(0.5, 0.9, 1.0)))
 	horde.wave_started.connect(func(n: int) -> void: _banner("wave " + str(n), Color(1.0, 0.4, 0.35)))
 	horde.wave_cleared.connect(func(n: int) -> void: _banner("wave " + str(n) + " cleared", Color(0.5, 1.0, 0.5)))
 	gun.hit.connect(_hit)
@@ -322,9 +336,57 @@ func _process(delta: float) -> void:
 	hurt_a = maxf(hurt_a - delta * 1.2, 0.0)
 	var low := clampf((35.0 - hp) / 35.0, 0.0, 1.0) * (0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.008))
 	vignette.material.set_shader_parameter("amount", maxf(hurt_a, low))
+	var big: bool = gun.can_hook or player.hook_on
+	var ds := 5.0 if big else 2.0
+	dot.offset_left = -ds
+	dot.offset_top = -ds
+	dot.offset_right = ds
+	dot.offset_bottom = ds
+	dot.color = Color(0.45, 0.95, 1.0, 0.95) if big else Color(1, 1, 1, 0.85)
+	bubbles.queue_redraw()
 	hint_t += delta
 	if hint_t > 40.0:
 		hint.modulate.a = maxf(hint.modulate.a - delta * 0.5, 0.0)
+
+
+func _draw_bubbles() -> void:
+	var cam: Camera3D = player.cam
+	var vs := Vector2(main.view.size)
+	if vs.x < 1.0 or not horde.enabled:
+		return
+	var k := bubbles.size / vs
+	var font := bubbles.get_theme_default_font()
+	for e in horde.alive:
+		if not is_instance_valid(e) or e.dead:
+			continue
+		var p: Vector3 = e.global_position + Vector3.UP * (float(e.top) + 0.3)
+		if cam.is_position_behind(p):
+			continue
+		var d := cam.global_position.distance_to(p)
+		if d > 80.0:
+			continue
+		var sp := cam.unproject_position(p) * k
+		if d < 30.0:
+			var nick: String = e.nick
+			var ns := font.get_string_size(nick, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+			var np := sp + Vector2(-ns.x * 0.5, -4.0)
+			bubbles.draw_string_outline(font, np, nick, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 4, Color(0, 0, 0, 0.55))
+			bubbles.draw_string(font, np, nick, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.85))
+			sp.y -= 20.0
+		if e.bubble_t > 0.0:
+			var text: String = e.bubble
+			var fs := int(lerpf(24.0, 15.0, clampf(d / 60.0, 0.0, 1.0)))
+			var a := clampf(e.bubble_t / 0.25, 0.0, 1.0)
+			var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			var pad := Vector2(11.0, 6.0)
+			var h := font.get_height(fs)
+			var rect := Rect2(sp - Vector2(ts.x * 0.5 + pad.x, h + pad.y * 2.0 + 9.0), Vector2(ts.x, h) + pad * 2.0)
+			bubble_box.bg_color = Color(1, 1, 1, 0.94 * a)
+			bubble_box.border_color = Color(0.1, 0.1, 0.13, a)
+			bubbles.draw_style_box(bubble_box, rect)
+			var tip := Vector2(sp.x, rect.end.y + 8.0)
+			bubbles.draw_colored_polygon(PackedVector2Array([Vector2(sp.x - 7.0, rect.end.y - 1.0), Vector2(sp.x + 7.0, rect.end.y - 1.0), tip]), Color(1, 1, 1, 0.94 * a))
+			bubbles.draw_string(font, rect.position + Vector2(pad.x, pad.y + font.get_ascent(fs)), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.08, 0.08, 0.1, a))
 
 
 func _hit(kill: bool, head: bool) -> void:
