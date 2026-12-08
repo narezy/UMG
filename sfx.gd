@@ -48,6 +48,11 @@ func _ready() -> void:
 	sounds.toss = _make(_mix(_bell(0.25, 3200.0), _chirp(0.08, 600.0, 1400.0, 20.0, 0.3)), -12.0)
 	sounds.rico = _make(_mix(_bell(0.6, 2100.0), _noise(0.12, 0.9, 30.0, 0.7)), -2.0)
 	sounds.coin.max_polyphony = 6
+	sounds.beep = _make(_chirp(0.06, 1800.0, 1800.0, 35.0, 0.45), -10.0)
+	sounds.blink = _make(_mix(_sweep(0.14), _chirp(0.12, 920.0, 320.0, 20.0, 0.4)), -8.0)
+	sounds.snipe = _make(_mix(_noise(0.28, 0.85, 16.0, 0.9), _chirp(0.18, 2200.0, 180.0, 20.0, 0.7)), -2.0)
+	sounds.ach = _make(_ach_chime(), -5.0)
+	sounds.grav = _make(_mix(_chirp(0.18, 220.0, 480.0, 14.0, 0.55), _noise(0.14, 0.25, 18.0, 0.35)), -6.0)
 	_buses()
 	wind = _make(_loop(2.0, 0.035), -60.0, true)
 	scrape = _make(_loop(1.0, 0.2), -60.0, true)
@@ -93,6 +98,11 @@ func _ready() -> void:
 	horde.popped.connect(play.bind("splat"))
 	horde.talked.connect(play.bind("blip"))
 	horde.style.connect(func(_t: String, _p: int) -> void: play("trick", 2.0, 1.2))
+	horde.beeped.connect(play.bind("beep"))
+	horde.blinked.connect(play.bind("blink"))
+	horde.sniped.connect(play.bind("snipe"))
+	horde.boss_joined.connect(play.bind("horn", 4.0, 0.55))
+	gun.grav_used.connect(func(punt: bool) -> void: play("shotgun" if punt else "grav", -3.0 if punt else 0.0, 1.3 if punt else 1.0))
 
 
 func _on_jump(kind: String) -> void:
@@ -186,7 +196,7 @@ func _buses() -> void:
 	verb.wet = 0.28
 	verb.dry = 1.0
 	AudioServer.add_bus_effect(i, verb)
-	for id: String in ["boom", "parry", "slam", "shotgun", "kill", "thunder", "horn", "die", "kick", "rank"]:
+	for id: String in ["boom", "parry", "slam", "shotgun", "kill", "thunder", "horn", "die", "kick", "rank", "snipe", "ach"]:
 		(sounds[id] as AudioStreamPlayer).bus = "verb"
 
 
@@ -220,6 +230,13 @@ func _arp() -> PackedFloat32Array:
 	for k: float in [0.0, 4.0, 7.0, 12.0]:
 		out.append_array(_chirp(0.07, 660.0 * pow(2.0, k / 12.0), 660.0 * pow(2.0, k / 12.0), 18.0, 0.5))
 	return out
+
+
+func _ach_chime() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for k: float in [0.0, 4.0, 7.0, 12.0, 16.0]:
+		out.append_array(_bell(0.09, 523.25 * pow(2.0, k / 12.0)))
+	return _normalize(out, 0.65)
 
 
 func _scream(length: float, f0: float, f1: float) -> PackedFloat32Array:

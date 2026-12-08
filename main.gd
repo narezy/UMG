@@ -11,6 +11,11 @@ const Horde := preload("res://horde.gd")
 const Props := preload("res://props.gd")
 const Music := preload("res://music.gd")
 const Coins := preload("res://coins.gd")
+const Ach := preload("res://ach.gd")
+const Title := preload("res://title.gd")
+const Tutorial := preload("res://tutorial.gd")
+const Umod := preload("res://umod.gd")
+const Touch := preload("res://touch.gd")
 const POST := preload("res://post.gdshader")
 const SPAWN := Vector3(0.0, 0.5, 0.0)
 const CFG_PATH := "user://settings.cfg"
@@ -19,14 +24,20 @@ const PS1_HEIGHT := 360.0
 
 var settings := {
 	"sens": 1.0, "pad": 1.0, "fov": 95.0, "volume": 0.8, "fullscreen": false,
-	"ps1": true, "enemies": true, "third": false, "music": 0.6,
+	"ps1": true, "third": false, "music": 0.6, "touch": {},
 }
+var mode := "title"
+var slow_forced := false
+var life_parries := 0
 var best := 0.0
 var best_score := 0
 var view: SubViewport
 var screen: TextureRect
 var env: Environment
 var sun: DirectionalLight3D
+var title_cam: Camera3D
+var title_a := 0.0
+var world: World
 var player: Player
 var fx: Fx
 var gun: Gun
@@ -35,6 +46,11 @@ var props: Props
 var hud: Hud
 var menu: Menu
 var sfx: Sfx
+var ach: Ach
+var title: Title
+var tutorial: Tutorial
+var umod: Umod
+var touch: Touch
 var stop_until := 0
 var slow_until := 0
 var death_t := 0.0
@@ -73,7 +89,11 @@ func _ready() -> void:
 	screen.material = pm
 	layer.add_child(screen)
 	_environment()
-	var world := World.new()
+	title_cam = Camera3D.new()
+	title_cam.fov = 75.0
+	title_cam.far = 2500.0
+	view.add_child(title_cam)
+	world = World.new()
 	view.add_child(world)
 	world.build()
 	fx = Fx.new()
@@ -106,7 +126,8 @@ func _ready() -> void:
 	coins.build(world.coin_spots)
 	gun.coins = coins
 	horde.coins = coins
-	respawn()
+	ach = Ach.new()
+	add_child(ach)
 	sfx = Sfx.new()
 	sfx.player = player
 	sfx.gun = gun
@@ -124,29 +145,71 @@ func _ready() -> void:
 	hud.horde = horde
 	hud.gun = gun
 	add_child(hud)
+	tutorial = Tutorial.new()
+	tutorial.main = self
+	add_child(tutorial)
+	umod = Umod.new()
+	umod.main = self
+	add_child(umod)
+	title = Title.new()
+	title.main = self
+	add_child(title)
+	if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available():
+		touch = Touch.new()
+		touch.main = self
+		touch.player = player
+		touch.gun = gun
+		touch.layout = settings.get("touch", {})
+		add_child(touch)
+		touch.edit_done.connect(func() -> void:
+			settings.touch = touch.layout
+			save())
+		gun.touch_mode = true
 	menu = Menu.new()
 	menu.main = self
 	add_child(menu)
+	ach.unlocked.connect(func(_id: String, t: String, d: String) -> void:
+		hud.show_ach(t, d)
+		sfx.play("ach"))
+	horde.achieve.connect(ach.unlock)
+	horde.slowmo_req.connect(func() -> void: slowmo(1200))
+	horde.boss_joined.connect(func() -> void:
+		hud.announce.text = "MEGA NOOB"
+		hud.announce.add_theme_color_override("font_color", Color(1.0, 0.3, 0.2))
+		hud._punch(hud.announce, 1.8))
 	player.died.connect(_on_died)
-	horde.killed.connect(func(_t: String, _p: int) -> void: hitstop(45))
+	player.jumped.connect(func(_k: String) -> void: tutorial.event("jump"))
+	player.slide_started.connect(func() -> void: tutorial.event("slide"))
+	player.wallrun_started.connect(func() -> void: tutorial.event("wallrun"))
+	horde.killed.connect(func(_t: String, _p: int) -> void:
+		hitstop(45)
+		aberr = maxf(aberr, 0.45)
+		screen_flash(Color(1, 1, 1), 0.07))
 	horde.wave_cleared.connect(func(_n: int) -> void: slowmo(900))
 	gun.kicked.connect(func(c: bool) -> void:
 		if c:
-			hitstop(70))
+			hitstop(70)
+		tutorial.event("kick"))
 	gun.parried.connect(_on_parry)
-	horde.killed.connect(func(_t: String, _p: int) -> void:
-		aberr = maxf(aberr, 0.45)
-		screen_flash(Color(1, 1, 1), 0.07))
 	horde.boomed.connect(func() -> void:
 		aberr = maxf(aberr, 1.0)
 		screen_flash(Color(1.0, 0.6, 0.2), 0.16))
-	horde.rank_up.connect(func(n: int) -> void: hud.rank_pop(n))
+	horde.rank_up.connect(func(n: int) -> void:
+		hud.rank_pop(n)
+		if n >= 6:
+			ach.unlock("untitled"))
 	horde.float_text.connect(func(p: Vector3, t: String, c: Color, sz: int) -> void: hud.add_float(p, t, c, sz))
-	player.trick.connect(func(_t: String, _g: float) -> void: horde.bump(0.12))
+	player.trick.connect(func(t: String, _g: float) -> void:
+		horde.bump(0.12)
+		if "slide hop" in t:
+			tutorial.event("hop"))
 	world.player = player
 	world.ring_passed.connect(_on_ring)
 	coins.ricochet.connect(_on_ricochet)
-	coins.picked.connect(func(n: int) -> void: hud.coin(n))
+	coins.picked.connect(func(n: int) -> void:
+		hud.coin(n)
+		if n >= 100:
+			ach.unlock("bank100"))
 	coins.tossed.connect(func() -> void: hud.coin(coins.bank))
 	coins.empty.connect(func() -> void: hud.popup("no coins!", 0.0, Color(1.0, 0.8, 0.2)))
 	player.hurt_taken.connect(func(_a: float) -> void:
@@ -156,24 +219,29 @@ func _ready() -> void:
 		fx.dust(player.global_position, 3.0 + pw * 0.6)
 		if pw > 5.0:
 			impact(45)
-			aberr = maxf(aberr, 0.8))
+			aberr = maxf(aberr, 0.8)
+		tutorial.event("slam"))
 	player.landed.connect(func(imp: float) -> void:
 		if imp > 22.0 and not player.slamming:
 			fx.dust(player.global_position, 2.0 + imp * 0.05))
 	player.dashed.connect(func() -> void:
 		aberr = maxf(aberr, 0.5)
-		fx.burst(player.global_position + Vector3.UP, Color(0.8, 0.95, 1.0), 16, 8.0, 0.1, 0.3))
+		fx.burst(player.global_position + Vector3.UP, Color(0.8, 0.95, 1.0), 16, 8.0, 0.1, 0.3)
+		tutorial.event("dash"))
 	player.padded.connect(func(kind: String) -> void:
 		var c := Color(0.35, 1.0, 0.45) if kind == "jump" else (Color(0.3, 0.85, 1.0) if kind == "bounce" else Color(1.0, 0.6, 0.15))
 		fx.burst(player.global_position + Vector3.UP * 0.3, c, 22, 12.0, 0.14, 0.45)
 		aberr = maxf(aberr, 0.4))
-	player.hooked.connect(func() -> void: fx.burst(player.hook_point, Color(0.4, 0.95, 1.0), 12, 7.0, 0.1, 0.3))
+	player.hooked.connect(func() -> void:
+		fx.burst(player.hook_point, Color(0.4, 0.95, 1.0), 12, 7.0, 0.1, 0.3)
+		tutorial.event("hook"))
 	get_viewport().size_changed.connect(_resize)
 	_apply()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	open_title()
 
 
 func _inputs() -> void:
+	var mobile := OS.has_feature("mobile")
 	_act("forward", [KEY_W, KEY_UP], [], [[JOY_AXIS_LEFT_Y, -1.0]])
 	_act("back", [KEY_S, KEY_DOWN], [], [[JOY_AXIS_LEFT_Y, 1.0]])
 	_act("left", [KEY_A, KEY_LEFT], [], [[JOY_AXIS_LEFT_X, -1.0]])
@@ -186,12 +254,16 @@ func _inputs() -> void:
 	_act("crouch", [KEY_CTRL, KEY_C], [JOY_BUTTON_B], [])
 	_act("dash", [KEY_SHIFT], [JOY_BUTTON_X], [])
 	_act("slam", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
-	_act("shoot", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]], [MOUSE_BUTTON_LEFT])
-	_act("alt", [], [JOY_BUTTON_RIGHT_SHOULDER], [], [MOUSE_BUTTON_RIGHT])
-	_act("hook", [KEY_E], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], [MOUSE_BUTTON_XBUTTON1])
-	_act("kick", [KEY_F], [JOY_BUTTON_RIGHT_STICK], [], [MOUSE_BUTTON_XBUTTON2])
-	_act("coin", [KEY_G], [JOY_BUTTON_DPAD_UP], [], [MOUSE_BUTTON_MIDDLE])
+	_act("shoot", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]], [] if mobile else [MOUSE_BUTTON_LEFT])
+	_act("alt", [], [JOY_BUTTON_RIGHT_SHOULDER], [], [] if mobile else [MOUSE_BUTTON_RIGHT])
+	_act("hook", [KEY_E], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], [] if mobile else [MOUSE_BUTTON_XBUTTON1])
+	_act("kick", [KEY_F], [JOY_BUTTON_RIGHT_STICK], [], [] if mobile else [MOUSE_BUTTON_XBUTTON2])
+	_act("coin", [KEY_G], [JOY_BUTTON_DPAD_UP], [], [] if mobile else [MOUSE_BUTTON_MIDDLE])
 	_act("view", [KEY_V], [JOY_BUTTON_Y], [])
+	_act("umod", [KEY_TAB], [JOY_BUTTON_BACK], [])
+	_act("slot_1", [KEY_1], [JOY_BUTTON_DPAD_LEFT], [])
+	_act("slot_2", [KEY_2], [JOY_BUTTON_DPAD_RIGHT], [])
+	_act("swap", [], [], [])
 	_act("pause", [KEY_ESCAPE], [JOY_BUTTON_START], [])
 	_act("fullscreen", [KEY_F11], [], [])
 
@@ -266,14 +338,105 @@ func _resize() -> void:
 	RenderingServer.global_shader_parameter_set("ps1_res", Vector2(view.size))
 
 
+func open_title() -> void:
+	mode = "title"
+	slow_forced = false
+	tutorial.stop()
+	umod.opened = false
+	umod.root.visible = false
+	umod.clear()
+	gun.set_tool("gun")
+	horde.waves = false
+	horde.frozen = false
+	horde.reset()
+	props.reset()
+	coins.reset()
+	player.god = false
+	player.grav = 1.0
+	respawn()
+	player.input_enabled = false
+	hud.hide_death()
+	hud.visible = false
+	if touch:
+		touch.reset()
+		touch.visible = false
+	title_cam.current = true
+	title.open()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func start(m: String) -> void:
+	mode = m
+	title.close()
+	tutorial.stop()
+	umod.opened = false
+	umod.root.visible = false
+	umod.clear()
+	gun.set_tool("gun")
+	horde.enabled = true
+	horde.waves = m == "evil"
+	horde.frozen = false
+	horde.reset()
+	props.reset()
+	coins.reset()
+	slow_forced = false
+	hud.hide_death()
+	hud.visible = true
+	hud.hint_t = 0.0
+	hud.hint.modulate.a = 1.0
+	player.cam.current = true
+	respawn()
+	umod.apply()
+	if m == "tutorial":
+		tutorial.begin()
+	elif m == "umod":
+		umod.begin()
+	if touch:
+		touch.reset()
+		touch.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch else Input.MOUSE_MODE_CAPTURED
+	if coins.bank >= 100:
+		ach.unlock("bank100")
+
+
 func _unhandled_input(e: InputEvent) -> void:
+	if mode == "title":
+		if e.is_action_pressed("pause") and title.ach_panel.visible:
+			title.ach_panel.visible = false
+			title.ach_btn.grab_focus()
+			get_viewport().set_input_as_handled()
+		elif e.is_action_pressed("fullscreen"):
+			set_setting("fullscreen", not settings.fullscreen)
+		return
+	if umod.opened:
+		if e.is_action_pressed("umod") or e.is_action_pressed("pause"):
+			umod.close()
+			get_viewport().set_input_as_handled()
+		return
+	if mode == "umod":
+		if e.is_action_pressed("umod"):
+			umod.toggle()
+			get_viewport().set_input_as_handled()
+			return
+		elif e.is_action_pressed("slot_1"):
+			gun.set_tool("gun")
+			get_viewport().set_input_as_handled()
+			return
+		elif e.is_action_pressed("slot_2"):
+			gun.set_tool("grav")
+			get_viewport().set_input_as_handled()
+			return
+		elif e.is_action_pressed("swap"):
+			gun.set_tool("grav" if gun.tool == "gun" else "gun")
+			get_viewport().set_input_as_handled()
+			return
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if e is InputEventMouseMotion:
-		if captured:
+		if captured and not touch:
 			player.look(e)
 		return
 	var mb := e as InputEventMouseButton
-	if mb and mb.pressed:
+	if mb and mb.pressed and not touch:
 		if not captured:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			get_viewport().set_input_as_handled()
@@ -290,24 +453,50 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and menu and not get_tree().paused:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and menu and mode != "title" and not get_tree().paused and not (touch and touch.editing):
 		menu.open()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if touch and touch.back():
+			return
+		if menu and menu.box.visible:
+			menu.close()
+		elif umod and umod.opened:
+			umod.close()
+		elif mode == "title":
+			if title.ach_panel.visible:
+				title.ach_panel.visible = false
+			else:
+				quit()
+		elif menu:
+			menu.open()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		save()
 
 
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec()
-	var ts := 1.0
+	var ts := 0.35 if slow_forced else 1.0
 	if now < slow_until:
-		ts = 0.3
+		ts = minf(ts, 0.3)
 	if now < stop_until:
 		ts = 0.05
 	Engine.time_scale = ts
 	_post(now)
+	if mode == "title":
+		title_a += delta * 0.14
+		title_cam.global_position = Vector3(cos(title_a) * 58.0, 24.0 + sin(title_a * 2.0) * 4.0, sin(title_a) * 58.0)
+		title_cam.look_at(Vector3(0.0, 5.0, 0.0), Vector3.UP)
+		return
 	if player.global_position.y < -60.0 and not player.dead:
 		respawn()
 	var s := player.horizontal_speed()
+	var studs := s / Hud.STUD
+	if studs >= 300.0:
+		ach.unlock("speed300")
+	if studs >= 500.0:
+		ach.unlock("speed500")
+	if not player.dead and player.air_t >= 10.0:
+		ach.unlock("air10")
 	if s > best and player.dash_t <= 0.0:
 		if s > 25.0 and s > best + 0.05:
 			hud.new_best()
@@ -322,6 +511,7 @@ func _process(delta: float) -> void:
 			props.reset()
 			coins.reset()
 			respawn()
+			umod.apply()
 
 
 func screen_flash(c: Color, a: float) -> void:
@@ -344,6 +534,13 @@ func _on_parry(what: String) -> void:
 	player.fov_kick = maxf(player.fov_kick, 14.0)
 	horde.bump(0.8)
 	hud.parry(what)
+	life_parries += 1
+	if life_parries >= 10:
+		ach.unlock("parry10")
+	if what == "punch":
+		tutorial.event("parry")
+	elif what == "brick":
+		tutorial.event("brick")
 
 
 func _on_ring(pos: Vector3) -> void:
@@ -359,6 +556,10 @@ func _on_ring(pos: Vector3) -> void:
 	hud.coin(coins.bank)
 	hud.add_float(pos + Vector3.UP * 5.0, "BOOST!", Color(1.0, 0.85, 0.3), 30)
 	sfx.play("ring")
+	if ach.count("rings") >= 50:
+		ach.unlock("rings50")
+	if coins.bank >= 100:
+		ach.unlock("bank100")
 
 
 func _on_ricochet(chain: int, pos: Vector3) -> void:
@@ -369,6 +570,9 @@ func _on_ricochet(chain: int, pos: Vector3) -> void:
 	horde.bump(0.35 + chain * 0.25)
 	var t := "RICOCHET!" if chain == 0 else "RICOCHET x%d!!" % (chain + 1)
 	hud.add_float(pos, t, Color(1.0, 0.85, 0.3), 30 + chain * 6)
+	tutorial.event("coin")
+	if chain >= 2:
+		ach.unlock("trickshot")
 
 
 func _post(now: int) -> void:
@@ -391,14 +595,14 @@ func _post(now: int) -> void:
 	flash_c.a = maxf(flash_c.a - dt * 3.5, 0.0)
 	aberr = maxf(aberr - dt * 2.5, 0.0)
 	var m := screen.material as ShaderMaterial
-	var spd := player.velocity.length()
+	var spd := 0.0 if mode == "title" else player.velocity.length()
 	m.set_shader_parameter("speed", clampf((spd - 25.0) / 70.0, 0.0, 1.0))
 	m.set_shader_parameter("aberr", aberr)
 	m.set_shader_parameter("impact", 1.0 if now < impact_until else 0.0)
 	m.set_shader_parameter("flash", flash_c)
-	var low := clampf((35.0 - player.hp) / 35.0, 0.0, 1.0) * 0.5
+	var low := 0.0 if mode == "title" else clampf((35.0 - player.hp) / 35.0, 0.0, 1.0) * 0.5
 	m.set_shader_parameter("desat", 0.75 if player.dead else low)
-	fx.update_speed(player.velocity)
+	fx.update_speed(Vector3.ZERO if mode == "title" else player.velocity)
 
 
 func hitstop(ms: int) -> void:
@@ -415,10 +619,15 @@ func _on_died() -> void:
 	screen_flash(Color(1.0, 0.1, 0.05), 0.5)
 	slowmo(1200)
 	hud.show_death(horde.score, horde.wave)
+	ach.unlock("oof")
+	if touch:
+		touch.reset()
 	save()
 
 
 func respawn() -> void:
+	life_parries = 0
+	gun.drop_held()
 	player.respawn(SPAWN, 0.0)
 	horde.clear_crumbs()
 
@@ -441,13 +650,10 @@ func _apply() -> void:
 	view.msaa_3d = Viewport.MSAA_DISABLED if ps1 else Viewport.MSAA_2X
 	sun.shadow_enabled = not ps1
 	env.fog_density = 0.0035 if ps1 else 0.0011
-	var on := bool(settings.enemies)
-	if horde.enabled != on:
-		horde.enabled = on
-		horde.reset()
-	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
-	if DisplayServer.window_get_mode() != mode:
-		DisplayServer.window_set_mode(mode)
+	if not OS.has_feature("mobile"):
+		var wmode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+		if DisplayServer.window_get_mode() != wmode:
+			DisplayServer.window_set_mode(wmode)
 	_resize()
 
 

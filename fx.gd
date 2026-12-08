@@ -184,9 +184,13 @@ func brick_mesh() -> MeshInstance3D:
 
 
 func rope() -> MeshInstance3D:
+	return beam(Color(0.4, 0.95, 1.0), 0.05)
+
+
+func beam(c: Color, w := 0.04) -> MeshInstance3D:
 	var m := BoxMesh.new()
-	m.size = Vector3(0.05, 0.05, 1.0)
-	var mi := _glow_mesh(m, Color(0.4, 0.95, 1.0), 2.5)
+	m.size = Vector3(w, w, 1.0)
+	var mi := _glow_mesh(m, c, 3.0)
 	mi.visible = false
 	return mi
 

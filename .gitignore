@@ -1,6 +1,8 @@
 .godot/
 build/
+keys/
 *.x86_64
+*.apk
 CLAUDE.md
 CLAUDE.local.md
 .claude/

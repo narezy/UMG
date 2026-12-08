@@ -16,8 +16,14 @@ signal style(text: String, points: int)
 signal float_text(pos: Vector3, text: String, color: Color, size: int)
 signal rank_up(n: int)
 signal spawned
+signal beeped
+signal blinked
+signal sniped
+signal achieve(id: String)
+signal slowmo_req
+signal boss_joined
 
-const MAX_ALIVE := 20
+const MAX_ALIVE := 26
 const BREAK := 4.0
 const ORB_SPEED := 22.0
 const ORB_DMG := 10.0
@@ -30,6 +36,12 @@ var props: Node3D
 var coins: Node3D
 var flyers: Array[Enemy] = []
 var bowl_t := 0.0
+var waves := true
+var frozen := false
+var boss: Enemy
+var hurt_wave := false
+var chain_n := 0
+var chain_ms := 0
 var crumbs: Array[Vector3] = []
 var crumb_base := 0
 var crumb_t := 0.0
@@ -55,6 +67,7 @@ var rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	rng.randomize()
 	player.slam_landed.connect(_on_slam)
+	player.hurt_taken.connect(func(_a: float) -> void: hurt_wave = true)
 
 
 func _physics_process(delta: float) -> void:
@@ -64,6 +77,8 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(e) and not e.dead:
 			keep.append(e)
 	alive = keep
+	if boss and (not is_instance_valid(boss) or boss.dead):
+		boss = null
 	combo_t -= delta
 	if combo_t <= 0.0:
 		combo = maxf(1.0, combo - delta * (0.5 + combo * 0.12))
@@ -85,25 +100,35 @@ func _physics_process(delta: float) -> void:
 		taunt_t = 2.5
 		if player.horizontal_speed() > 32.0:
 			_taunt()
-	if fighting:
+	if not waves:
+		pass
+	elif fighting:
 		if to_spawn > 0:
 			spawn_t -= delta
 			if spawn_t <= 0.0 and alive.size() < MAX_ALIVE:
 				_spawn()
 				to_spawn -= 1
-				spawn_t = rng.randf_range(0.25, 0.6)
+				spawn_t = rng.randf_range(0.2, 0.45)
 		elif alive.is_empty():
 			fighting = false
 			break_t = BREAK
 			wave_cleared.emit(wave)
+			if not hurt_wave:
+				achieve.emit("untouchable")
 	else:
 		break_t -= delta
 		if break_t <= 0.0:
 			wave += 1
 			fighting = true
-			to_spawn = mini(4 + wave * 3, 70)
+			hurt_wave = false
+			to_spawn = mini(5 + wave * 4, 90)
 			spawn_t = 0.0
 			wave_started.emit(wave)
+			if wave >= 10:
+				achieve.emit("wave10")
+			if wave % 5 == 0:
+				_spawn("boss")
+				to_spawn = 3 + wave * 2
 	sep_t -= delta
 	if sep_t <= 0.0:
 		sep_t = 1.0 / 30.0
@@ -115,17 +140,79 @@ func left() -> int:
 	return alive.size() + to_spawn
 
 
+func hp_scale() -> float:
+	return 1.0 + maxf(0.0, wave - 4.0) * 0.08
+
+
 func _pick() -> String:
-	var r := rng.randf()
-	if wave >= 4 and r < 0.1:
-		return "big"
-	if wave >= 3 and r < 0.28:
-		return "thrower"
-	if wave >= 2 and r < 0.45:
-		return "speedy"
-	if wave >= 2 and r < 0.6:
-		return "hopper"
+	var table := [["noob", 1, 10.0], ["speedy", 2, 4.0], ["hopper", 2, 3.0], ["thrower", 3, 3.0], ["bomber", 3, 3.0],
+		["ninja", 4, 2.5], ["flyer", 4, 2.5], ["big", 5, 1.5], ["sniper", 6, 2.0]]
+	var total := 0.0
+	for t: Array in table:
+		if wave >= int(t[1]):
+			total += float(t[2])
+	var roll := rng.randf() * total
+	for t: Array in table:
+		if wave >= int(t[1]):
+			roll -= float(t[2])
+			if roll <= 0.0:
+				return t[0]
 	return "noob"
+
+
+func spawn_at(kind: String, pos: Vector3) -> Enemy:
+	var e := Enemy.new()
+	e.setup(kind, player, self)
+	add_child(e)
+	e.global_position = pos
+	alive.append(e)
+	fx.lightning(e.global_position, (Enemy.KINDS[kind].shirt as Color).lightened(0.2))
+	spawned.emit()
+	if kind == "boss":
+		boss = e
+		boss_joined.emit()
+	return e
+
+
+func bomb(pos: Vector3) -> void:
+	if explode(pos, 7.5, 1.2, 30.0) >= 2:
+		achieve.emit("kamikaze")
+
+
+func note_barrel() -> void:
+	var now := Time.get_ticks_msec()
+	chain_n = chain_n + 1 if now - chain_ms < 1500 else 1
+	chain_ms = now
+	if chain_n >= 10:
+		achieve.emit("chain10")
+
+
+func boss_stomp(e: Enemy, pos: Vector3) -> void:
+	fx.shockwave(pos, 18.0)
+	fx.dust(pos, 10.0)
+	fx.debris(pos, 8, Color(0.5, 0.5, 0.55), 12.0)
+	boomed.emit()
+	var to: Vector3 = player.global_position - pos
+	var flat := Vector2(to.x, to.z).length()
+	if flat < 30.0:
+		player.shake = maxf(player.shake, 0.5 * (1.0 - flat / 30.0))
+	if flat < 18.0 and absf(to.y) < 2.0 and player.is_on_floor() and not player.dead:
+		var away := Vector3(to.x, 0.0, to.z).normalized()
+		player.hurt(e.info.dmg, away * 16.0 + Vector3.UP * 12.0)
+	for o in alive.duplicate():
+		if o == e or o.dead:
+			continue
+		var d: Vector3 = o.global_position - pos
+		if Vector2(d.x, d.z).length() < 14.0:
+			o.fling(Vector3(d.x, 0.0, d.z).normalized() * 12.0 + Vector3.UP * 14.0)
+
+
+func boss_throw(e: Enemy) -> void:
+	if props == null:
+		return
+	var from: Vector3 = e.global_position + Vector3.UP * 7.0
+	var aim: Vector3 = player.global_position + Vector3.UP + player.velocity * 0.4
+	props.throw(from, aim)
 
 
 func _crumbs(delta: float) -> void:
@@ -207,6 +294,9 @@ func _bowl() -> void:
 			if d < 1.2 * (fs + float(e.info.scale)):
 				e.hit(1.0, v * 0.8 + Vector3.UP * 7.0, false, "bowled")
 				f.velocity = v * 0.75
+				f.bowl_n += 1
+				if f.bowl_n >= 3:
+					achieve.emit("strike3")
 				style.emit("strike!", 150)
 				bump(0.3)
 				float_text.emit(e.global_position + Vector3.UP * 2.0, "STRIKE!", Color(1.0, 0.6, 1.0), 32)
@@ -221,13 +311,24 @@ func _crush() -> void:
 		var v := p.linear_velocity
 		if v.length() < 11.0:
 			continue
+		if p.thrown and not p.parried and not player.dead:
+			if (player.global_position + Vector3.UP).distance_to(p.global_position) < p.size + 0.9:
+				player.hurt(20.0, v.normalized() * 10.0 + Vector3.UP * 5.0)
+				p.thrown = false
 		for e in alive:
 			if e.flying or e.dead:
 				continue
-			var d := (e.global_position + Vector3.UP * 0.9).distance_to(p.global_position)
+			if p.thrown and e.kind == "boss" and not p.parried:
+				continue
+			var d := (e.global_position + Vector3.UP * 0.9 * float(e.info.scale)).distance_to(p.global_position)
 			if d < p.size + 0.6 * float(e.info.scale):
-				e.hit(2.0, v * 0.9 + Vector3.UP * 6.0, false, "crushed")
+				var killed: bool = e.hit(25.0 if p.parried else 2.0, v * 0.9 + Vector3.UP * 6.0, false, "crushed")
+				if p.parried and e.kind == "boss":
+					achieve.emit("crate")
+				if killed and p.mass >= 20.0 and p.kind == "ball":
+					achieve.emit("gutter")
 				p.linear_velocity = v * 0.7
+				p.parried = false
 
 
 func _taunt() -> void:
@@ -250,6 +351,8 @@ func splat(e: Enemy, n: Vector3) -> void:
 
 
 func home_run(e: Enemy, dist: float) -> void:
+	if dist >= 100.0:
+		achieve.emit("homerun")
 	if dist > 35.0:
 		var pts := int(dist * 6.0)
 		score += pts
@@ -258,7 +361,8 @@ func home_run(e: Enemy, dist: float) -> void:
 		float_text.emit(e.global_position + Vector3.UP * 2.0, "HOME RUN", Color(0.5, 0.9, 1.0), 34)
 
 
-func explode(pos: Vector3, radius: float, power: float) -> void:
+func explode(pos: Vector3, radius: float, power: float, pdmg := 0.0) -> int:
+	var kills := 0
 	fx.explosion(pos, radius)
 	boomed.emit()
 	if props:
@@ -269,18 +373,22 @@ func explode(pos: Vector3, radius: float, power: float) -> void:
 		if d < radius:
 			var f := 1.0 - d / radius
 			var dir := to / maxf(d, 0.01)
-			e.hit(8.0 * f + 1.0, (dir * 26.0 + Vector3.UP * 16.0) * (0.5 + f), false, "boom")
+			if e.hit(8.0 * f + 1.0, (dir * 26.0 + Vector3.UP * 16.0) * (0.5 + f), false, "boom"):
+				kills += 1
 	var tp: Vector3 = player.global_position + Vector3.UP - pos
 	var pd := tp.length()
 	if pd < radius * 1.3 and not player.dead:
 		var f := 1.0 - pd / (radius * 1.3)
 		player.impulse += (tp / maxf(pd, 0.01) * 20.0 + Vector3.UP * 14.0) * f
 		player.shake = maxf(player.shake, 0.45 * f + 0.1)
+		if pdmg > 0.0:
+			player.hurt(pdmg * f, Vector3.ZERO)
 	elif pd < 60.0:
 		player.shake = maxf(player.shake, 0.2 * (1.0 - pd / 60.0))
+	return kills
 
 
-func _spawn() -> void:
+func _spawn(force := "") -> void:
 	var space := get_world_3d().direct_space_state
 	for attempt in 8:
 		var a := rng.randf() * TAU
@@ -292,15 +400,12 @@ func _spawn() -> void:
 		var r := space.intersect_ray(q)
 		if r.is_empty() or (r.normal as Vector3).y < 0.7:
 			continue
-		var e := Enemy.new()
-		var kind := _pick()
-		e.setup(kind, player, self)
-		add_child(e)
-		e.global_position = (r.position as Vector3) + Vector3.UP * 0.1
+		var kind := force if force != "" else _pick()
+		var pos := (r.position as Vector3) + Vector3.UP * 0.1
+		if kind == "flyer":
+			pos += Vector3.UP * 8.0
+		var e := spawn_at(kind, pos)
 		e.rotation.y = atan2(-(player.global_position.x - p.x), -(player.global_position.z - p.z))
-		alive.append(e)
-		fx.lightning(e.global_position, (Enemy.KINDS[kind].shirt as Color).lightened(0.2))
-		spawned.emit()
 		return
 
 
@@ -356,7 +461,7 @@ func on_kill(e: Enemy, push: Vector3, headshot: bool, how: String) -> void:
 	combo_t = 3.5
 	var spd: float = player.horizontal_speed()
 	var text: String = {"ram": "rammed", "slam": "slammed", "kick": "punted", "bowled": "bowled",
-		"crushed": "crushed", "boom": "blew up", "splat": "splatted", "parry": "parried", "lava": "melted", "ricochet": "ricocheted"}.get(how, how)
+		"crushed": "crushed", "boom": "blew up", "splat": "splatted", "parry": "parried", "lava": "melted", "ricochet": "ricocheted", "fuse": "self-destructed", "grav": "yeeted"}.get(how, how)
 	if how == "shot" or how == "shotgun":
 		text = "killed"
 		if headshot:
@@ -364,6 +469,14 @@ func on_kill(e: Enemy, push: Vector3, headshot: bool, how: String) -> void:
 		elif not player.is_on_floor() and player.global_position.y > 3.0:
 			text = "airshot"
 	text += " " + e.nick
+	if e.kind == "boss":
+		achieve.emit("boss")
+		boss = null
+		slowmo_req.emit()
+	if how == "ricochet" and e.kind == "sniper":
+		achieve.emit("sniped")
+	if (how == "kick" or how == "parry") and Time.get_ticks_msec() - e.yank_ms < 2500:
+		achieve.emit("yoink")
 	var pts := int(float(e.info.score) * (1.0 + spd / 25.0) * combo * (1.5 if headshot else 1.0))
 	score += pts
 	killed.emit(text, pts)
@@ -373,17 +486,17 @@ func on_kill(e: Enemy, push: Vector3, headshot: bool, how: String) -> void:
 		streak.emit(streak_n)
 	player.stamina = minf(player.STAMINA_MAX, player.stamina + 0.34)
 	if coins:
-		var n := 1 + (1 if e.kind == "big" else 0) + (1 if how == "parry" or how == "ricochet" else 0)
+		var n := 1 + (1 if e.kind == "big" else 0) + (1 if how == "parry" or how == "ricochet" else 0) + (12 if e.kind == "boss" else 0)
 		coins.drop(e.global_position + Vector3.UP * float(e.info.scale), n)
 
 
-func orb(from: Vector3, target: CharacterBody3D) -> void:
+func orb(from: Vector3, target: CharacterBody3D, owner: Node = null) -> void:
 	var aim := target.global_position + Vector3.UP * 1.0
 	var t := from.distance_to(aim) / ORB_SPEED
 	aim += target.velocity * t * 0.6
 	var mi: MeshInstance3D = fx.brick_mesh()
 	mi.global_position = from
-	orbs.append({"mesh": mi, "vel": (aim - from).normalized() * ORB_SPEED, "life": 5.0})
+	orbs.append({"mesh": mi, "vel": (aim - from).normalized() * ORB_SPEED, "life": 5.0, "owner": owner})
 
 
 func _orbs(delta: float) -> void:
@@ -412,7 +525,11 @@ func _orbs(delta: float) -> void:
 					b = hit.position
 			if boom:
 				mi.queue_free()
+				var ow: Object = o.get("owner")
+				var ow_alive: bool = ow != null and is_instance_valid(ow) and not ow.dead
 				explode(b, 7.0, 1.2)
+				if ow_alive and (not is_instance_valid(ow) or ow.dead):
+					achieve.emit("return")
 			else:
 				mi.global_position = b
 				mi.rotate_x(delta * 30.0)
@@ -453,6 +570,8 @@ func reset() -> void:
 	orbs.clear()
 	flyers.clear()
 	clear_crumbs()
+	boss = null
+	hurt_wave = false
 	wave = 0
 	fighting = false
 	to_spawn = 0

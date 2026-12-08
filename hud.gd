@@ -18,6 +18,7 @@ void fragment() {
 }
 """
 const HINT := "wasd move  ·  space jump  ·  ctrl slide  ·  shift dash  ·  q slam  ·  lmb shoot  ·  rmb shotgun  ·  e hook (hold)  ·  f kick  ·  g toss coin, shoot it  ·  v camera  ·  esc menu"
+const UMOD_HINT := "tab umod menu  ·  1 gun  ·  2 gravity gun (rmb grab/drop, lmb throw/punt)  ·  e hook  ·  f kick  ·  v camera  ·  esc menu"
 const VIGNETTE := """shader_type canvas_item;
 uniform float amount = 0.0;
 void fragment() {
@@ -62,6 +63,18 @@ var rank_label: Label
 var coin_label: Label
 var rank_bar: ColorRect
 var floats: Array = []
+var boss_box: Control
+var boss_fill: ColorRect
+var tut_box: PanelContainer
+var tut_step: Label
+var tut_title: Label
+var tut_desc: Label
+var ach_box: PanelContainer
+var ach_title: Label
+var ach_desc: Label
+var ach_queue: Array = []
+var ach_showing := false
+var tool_label: Label
 const RANK_COLORS := [Color.WHITE, Color(0.6, 1.0, 0.6), Color(0.45, 0.85, 1.0), Color(1.0, 0.85, 0.3), Color(1.0, 0.55, 0.2), Color(1.0, 0.3, 0.4), Color(1.0, 0.4, 1.0)]
 
 
@@ -94,7 +107,7 @@ func _ready() -> void:
 	var title := _label("untitled momentum game", 22)
 	title.position = Vector2(18.0, 12.0)
 	root.add_child(title)
-	var ver := _label("v0.2", 14, Color(1, 1, 1, 0.6))
+	var ver := _label("v0.3", 14, Color(1, 1, 1, 0.6))
 	ver.position = Vector2(20.0, 40.0)
 	root.add_child(ver)
 
@@ -250,6 +263,97 @@ func _ready() -> void:
 	wave_label = _label("", 18, Color(1, 1, 1, 0.8))
 	wave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tr.add_child(wave_label)
+	tool_label = _label("", 20, Color(1.0, 0.72, 0.25))
+	tool_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tool_label.visible = false
+	tr.add_child(tool_label)
+
+	boss_box = VBoxContainer.new()
+	boss_box.anchor_left = 0.5
+	boss_box.anchor_right = 0.5
+	boss_box.offset_left = -240.0
+	boss_box.offset_right = 240.0
+	boss_box.offset_top = 14.0
+	boss_box.offset_bottom = 78.0
+	boss_box.add_theme_constant_override("separation", 4)
+	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_box.visible = false
+	root.add_child(boss_box)
+	var bl := _label("MEGA NOOB", 28, Color(1.0, 0.35, 0.25))
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_box.add_child(bl)
+	var bbg := ColorRect.new()
+	bbg.color = Color(0, 0, 0, 0.55)
+	bbg.custom_minimum_size = Vector2(480, 18)
+	bbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_box.add_child(bbg)
+	boss_fill = ColorRect.new()
+	boss_fill.color = Color(1.0, 0.22, 0.18)
+	boss_fill.size = Vector2(480, 18)
+	boss_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bbg.add_child(boss_fill)
+
+	tut_box = PanelContainer.new()
+	var ts := StyleBoxFlat.new()
+	ts.bg_color = Color(0.08, 0.1, 0.14, 0.86)
+	ts.border_color = Color(0.5, 0.9, 1.0, 0.85)
+	ts.set_border_width_all(2)
+	ts.set_corner_radius_all(12)
+	ts.set_content_margin_all(14)
+	tut_box.add_theme_stylebox_override("panel", ts)
+	tut_box.anchor_left = 0.5
+	tut_box.anchor_right = 0.5
+	tut_box.offset_left = -290.0
+	tut_box.offset_right = 290.0
+	tut_box.offset_top = 18.0
+	tut_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tut_box.visible = false
+	root.add_child(tut_box)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 2)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tut_box.add_child(tv)
+	tut_step = _label("", 14, Color(0.5, 0.9, 1.0, 0.85))
+	tut_step.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tv.add_child(tut_step)
+	tut_title = _label("", 28, Color.WHITE)
+	tut_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tv.add_child(tut_title)
+	tut_desc = _label("", 18, Color(1, 1, 1, 0.85))
+	tut_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tut_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tv.add_child(tut_desc)
+
+	ach_box = PanelContainer.new()
+	var asb := StyleBoxFlat.new()
+	asb.bg_color = Color(0.1, 0.1, 0.14, 0.94)
+	asb.border_color = Color(1.0, 0.82, 0.25)
+	asb.set_border_width_all(3)
+	asb.set_corner_radius_all(12)
+	asb.set_content_margin_all(14)
+	ach_box.add_theme_stylebox_override("panel", asb)
+	ach_box.anchor_left = 0.5
+	ach_box.anchor_right = 0.5
+	ach_box.offset_left = -210.0
+	ach_box.offset_right = 210.0
+	ach_box.offset_top = 148.0
+	ach_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ach_box.modulate.a = 0.0
+	ach_box.visible = false
+	root.add_child(ach_box)
+	var av := VBoxContainer.new()
+	av.add_theme_constant_override("separation", 1)
+	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ach_box.add_child(av)
+	var ah := _label("achievement unlocked", 14, Color(1.0, 0.85, 0.3))
+	ah.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	av.add_child(ah)
+	ach_title = _label("", 26, Color.WHITE)
+	ach_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	av.add_child(ach_title)
+	ach_desc = _label("", 16, Color(1, 1, 1, 0.8))
+	ach_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	av.add_child(ach_desc)
 
 	banner = _label("", 72)
 	banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -349,31 +453,45 @@ func _process(delta: float) -> void:
 		pips[i].size.x = 46.0 * f
 		pips[i].color = Color(1, 1, 1, 0.95) if f >= 1.0 else Color(1, 1, 1, 0.45)
 	lines.material.set_shader_parameter("amount", clampf((s - 24.0) / 45.0, 0.0, 1.0))
-	click.visible = Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not get_tree().paused
+	click.visible = not main.touch and main.mode != "title" and not main.umod.opened and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not get_tree().paused
 	best_cd -= delta
 	var hp: float = player.hp
 	hp_fill.size.x = 260.0 * hp / 100.0
 	hp_fill.color = Color(1.0, 0.3, 0.25).lerp(Color(0.4, 1.0, 0.45), clampf((hp - 20.0) / 50.0, 0.0, 1.0))
-	hp_label.text = str(ceili(hp))
+	hp_label.text = "INF" if player.god else str(ceili(hp))
 	shown_score = lerpf(shown_score, float(horde.score), 1.0 - exp(-10.0 * delta))
 	score_label.text = str(roundi(shown_score))
 	combo_label.text = ("x%.2f" % horde.combo).trim_suffix("0").trim_suffix("0").trim_suffix(".") if horde.combo > 1.01 else ""
-	if horde.enabled:
+	if main.mode == "umod":
+		wave_label.text = "umod" if main.touch else "umod  ·  tab menu"
+		tool_label.visible = true
+		tool_label.text = "gravity gun [2]" if gun.tool == "grav" else "gun [1]"
+		tool_label.add_theme_color_override("font_color", Color(1.0, 0.68, 0.2) if gun.tool == "grav" else Color(1, 1, 1, 0.75))
+	elif main.mode == "tutorial":
+		wave_label.text = "tutorial"
+		tool_label.visible = false
+	elif horde.waves:
 		wave_label.text = ("wave %d  ·  %d left" % [horde.wave, horde.left()]) if horde.fighting else "next wave soon"
+		tool_label.visible = false
 	else:
 		wave_label.text = "sandbox"
+		tool_label.visible = false
+	var b: Object = horde.boss
+	boss_box.visible = b != null and is_instance_valid(b) and not b.dead
+	if boss_box.visible:
+		boss_fill.size.x = 480.0 * clampf(float(b.hp) / maxf(float(b.max_hp), 1.0), 0.0, 1.0)
 	marker_t -= delta
 	marker.modulate.a = clampf(marker_t / 0.12, 0.0, 1.0)
 	hurt_a = maxf(hurt_a - delta * 1.2, 0.0)
 	var low := clampf((35.0 - hp) / 35.0, 0.0, 1.0) * (0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.008))
 	vignette.material.set_shader_parameter("amount", maxf(hurt_a, low))
-	var big: bool = gun.can_hook or player.hook_on
+	var big: bool = gun.can_hook or player.hook_on or gun.held != null
 	var ds := 5.0 if big else 2.0
 	dot.offset_left = -ds
 	dot.offset_top = -ds
 	dot.offset_right = ds
 	dot.offset_bottom = ds
-	dot.color = Color(0.45, 0.95, 1.0, 0.95) if big else Color(1, 1, 1, 0.85)
+	dot.color = Color(1.0, 0.65, 0.2, 0.95) if gun.held != null else (Color(0.45, 0.95, 1.0, 0.95) if big else Color(1, 1, 1, 0.85))
 	var rk: int = horde.rank()
 	rank_label.text = horde.RANK_NAMES[rk]
 	var rc: Color = RANK_COLORS[rk]
@@ -393,9 +511,13 @@ func _process(delta: float) -> void:
 		f.t += delta
 	floats = floats.filter(func(f: Dictionary) -> bool: return f.t < 1.1)
 	bubbles.queue_redraw()
+	hint.visible = not main.touch and main.mode != "tutorial"
+	hint.text = UMOD_HINT if main.mode == "umod" else HINT
 	hint_t += delta
-	if hint_t > 40.0:
+	if hint_t > 40.0 and main.mode != "umod":
 		hint.modulate.a = maxf(hint.modulate.a - delta * 0.5, 0.0)
+	elif main.mode == "umod":
+		hint.modulate.a = 1.0
 
 
 func _draw_bubbles() -> void:
@@ -490,9 +612,44 @@ func rank_pop(n: int) -> void:
 
 
 func parry(what: String) -> void:
-	announce.text = "PARRY!" if what == "punch" else "RETURN TO SENDER!"
+	announce.text = "PARRY!" if what == "punch" else ("SPECIAL DELIVERY!" if what == "crate" else "RETURN TO SENDER!")
 	announce.add_theme_color_override("font_color", Color(0.5, 1.0, 1.0))
 	_punch(announce, 0.9)
+
+
+func tutorial(title: String, desc: String, cur: int, total: int) -> void:
+	if title == "":
+		tut_box.visible = false
+		return
+	tut_box.visible = true
+	tut_step.text = "tutorial  %d / %d" % [cur, total]
+	tut_title.text = title
+	tut_desc.text = desc
+
+
+func show_ach(title: String, desc: String) -> void:
+	ach_queue.append([title, desc])
+	if not ach_showing:
+		_next_ach()
+
+
+func _next_ach() -> void:
+	if ach_queue.is_empty():
+		ach_showing = false
+		ach_box.visible = false
+		return
+	ach_showing = true
+	var a: Array = ach_queue.pop_front()
+	ach_title.text = a[0]
+	ach_desc.text = a[1]
+	ach_box.visible = true
+	ach_box.modulate.a = 0.0
+	var tw := ach_box.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(ach_box, "modulate:a", 1.0, 0.2)
+	tw.tween_interval(3.0)
+	tw.tween_property(ach_box, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(_next_ach)
 
 
 func _hit(kill: bool, head: bool) -> void:

@@ -7,6 +7,8 @@ signal hit(kill: bool, headshot: bool)
 signal kicked(connected: bool)
 signal hook_fired
 signal parried(what: String)
+signal grav_used(punt: bool)
+signal tool_changed(t: String)
 
 const RATE := 0.105
 const RANGE := 400.0
@@ -20,6 +22,8 @@ const KICK_CD := 0.42
 const KICK_POWER := 30.0
 const HOOK_RANGE := 90.0
 const HOOK_CD := 0.2
+const GRAV_RANGE := 36.0
+const GRAV_PUNT_RANGE := 20.0
 
 var player: CharacterBody3D
 var fx: Node3D
@@ -34,8 +38,19 @@ var hook_cd := 0.0
 var can_hook := false
 var coins: Node3D
 var vm: Node3D
+var grav_vm: Node3D
+var tp_gun: Node3D
+var tp_grav: Node3D
 var vm_muzzle: Node3D
 var tp_muzzle: Node3D
+var grav_vm_muzzle: Node3D
+var grav_tp_muzzle: Node3D
+var grav_beam: MeshInstance3D
+var tool := "gun"
+var held: Object = null
+var held_dist := 5.0
+var held_prev_grav := 1.0
+var touch_mode := false
 var cd := 0.0
 var alt_cd := 0.0
 var recoil := 0.0
@@ -61,6 +76,27 @@ static func model(layer: int) -> Node3D:
 	return root
 
 
+static func grav_model(layer: int) -> Node3D:
+	var root := Node3D.new()
+	var body := Color(0.22, 0.23, 0.26)
+	var steel := Color(0.52, 0.54, 0.58)
+	var amber := Color(1.0, 0.62, 0.15)
+	_box(root, Vector3(0, 0, 0.02), Vector3(0.14, 0.15, 0.36), body, layer)
+	_box(root, Vector3(0, 0.02, -0.22), Vector3(0.1, 0.1, 0.14), amber, layer, Vector3.ZERO, 2.2)
+	_box(root, Vector3(0, -0.12, 0.12), Vector3(0.075, 0.16, 0.09), body, layer, Vector3(0.3, 0, 0))
+	_box(root, Vector3(0, 0.1, -0.34), Vector3(0.03, 0.03, 0.24), steel, layer, Vector3(0.22, 0, 0))
+	_box(root, Vector3(-0.09, -0.05, -0.34), Vector3(0.03, 0.03, 0.24), steel, layer, Vector3(-0.14, -0.2, 0))
+	_box(root, Vector3(0.09, -0.05, -0.34), Vector3(0.03, 0.03, 0.24), steel, layer, Vector3(-0.14, 0.2, 0))
+	_box(root, Vector3(0, 0.08, -0.44), Vector3(0.035, 0.035, 0.05), amber, layer, Vector3.ZERO, 1.5)
+	_box(root, Vector3(-0.08, -0.05, -0.44), Vector3(0.035, 0.035, 0.05), amber, layer, Vector3.ZERO, 1.5)
+	_box(root, Vector3(0.08, -0.05, -0.44), Vector3(0.035, 0.035, 0.05), amber, layer, Vector3.ZERO, 1.5)
+	var mz := Node3D.new()
+	mz.name = "muzzle"
+	mz.position = Vector3(0, 0.02, -0.42)
+	root.add_child(mz)
+	return root
+
+
 static func _box(parent: Node3D, pos: Vector3, size: Vector3, c: Color, layer: int, rot := Vector3.ZERO, glow := 0.0) -> void:
 	var mi := MeshInstance3D.new()
 	var m := BoxMesh.new()
@@ -81,19 +117,91 @@ func _ready() -> void:
 	vm.position = VM_POS
 	player.cam.add_child(vm)
 	vm_muzzle = vm.get_node("muzzle")
-	var tp := model(4)
-	player.avatar.attach_gun(tp)
-	tp_muzzle = tp.get_node("muzzle")
+	grav_vm = grav_model(4)
+	grav_vm.position = VM_POS
+	grav_vm.visible = false
+	player.cam.add_child(grav_vm)
+	grav_vm_muzzle = grav_vm.get_node("muzzle")
+	tp_gun = model(4)
+	player.avatar.attach_gun(tp_gun)
+	tp_muzzle = tp_gun.get_node("muzzle")
+	tp_grav = grav_model(4)
+	tp_grav.visible = false
+	player.avatar.attach_gun(tp_grav)
+	grav_tp_muzzle = tp_grav.get_node("muzzle")
 	leg = Node3D.new()
 	player.cam.add_child(leg)
 	_box(leg, Vector3(0, 0, -0.35), Vector3(0.17, 0.17, 0.7), Color(0.05, 0.05, 0.06), 4)
 	_box(leg, Vector3(0, -0.02, -0.74), Vector3(0.2, 0.22, 0.18), Color(0.9, 0.9, 0.92), 4)
 	leg.visible = false
 	rope = fx.rope()
+	grav_beam = fx.beam(Color(1.0, 0.62, 0.15), 0.055)
+
+
+func set_tool(t: String) -> void:
+	if t != "grav":
+		t = "gun"
+	if tool == t:
+		return
+	if tool == "grav":
+		drop_held()
+	tool = t
+	tp_gun.visible = tool == "gun"
+	tp_grav.visible = tool == "grav"
+	tool_changed.emit(tool)
+
+
+func drop_held() -> void:
+	if held == null:
+		grav_beam.visible = false
+		return
+	if is_instance_valid(held):
+		if held is RigidBody3D:
+			var rb := held as RigidBody3D
+			rb.gravity_scale = held_prev_grav
+			rb.angular_damp = 0.3 if rb.get("kind") == "ball" else 0.0
+		elif held.get("grabbed") != null:
+			held.grabbed = false
+	held = null
+	grav_beam.visible = false
 
 
 func muzzle() -> Vector3:
+	if tool == "grav":
+		return (grav_tp_muzzle if player.third_person() else grav_vm_muzzle).global_position
 	return (tp_muzzle if player.third_person() else vm_muzzle).global_position
+
+
+func _physics_process(delta: float) -> void:
+	if held == null:
+		grav_beam.visible = false
+		return
+	if not is_instance_valid(held) or player.dead or tool != "grav" or (held is RigidBody3D and held.get("gone")) or (held.get("dead")):
+		drop_held()
+		return
+	var cam: Camera3D = player.cam
+	var fwd := -cam.global_basis.z
+	var o := _origin()
+	var want := o + fwd * held_dist
+	var ex := [player.get_rid()]
+	if held is CollisionObject3D:
+		ex.append((held as CollisionObject3D).get_rid())
+	var q := PhysicsRayQueryParameters3D.create(o, want, 1, ex)
+	var r := player.get_world_3d().direct_space_state.intersect_ray(q)
+	if not r.is_empty():
+		want = (r.position as Vector3) - fwd * 1.1
+	if held is RigidBody3D:
+		var rb := held as RigidBody3D
+		var diff := want - rb.global_position
+		rb.linear_velocity = diff * 14.0
+		rb.angular_velocity *= maxf(1.0 - delta * 6.0, 0.0)
+		fx.stretch(grav_beam, muzzle(), rb.global_position)
+	else:
+		var e: CharacterBody3D = held
+		var target_pos := want - Vector3.UP * float(e.info.scale)
+		e.global_position = e.global_position.lerp(target_pos, 1.0 - exp(-18.0 * delta))
+		e.velocity = Vector3.ZERO
+		fx.stretch(grav_beam, muzzle(), e.global_position + Vector3.UP * float(e.info.scale))
 
 
 func _process(delta: float) -> void:
@@ -104,11 +212,17 @@ func _process(delta: float) -> void:
 	rope_t -= delta
 	kick_t += delta
 	aim_t += delta
-	var can: bool = player.input_enabled and not player.dead and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	if can and Input.is_action_pressed("shoot") and cd <= 0.0:
-		fire(false)
-	if can and Input.is_action_just_pressed("alt") and alt_cd <= 0.0:
-		fire(true)
+	var can: bool = player.input_enabled and not player.dead and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or touch_mode)
+	if tool == "grav":
+		if can and Input.is_action_just_pressed("alt") and alt_cd <= 0.0:
+			_grav_grab_or_drop()
+		if can and Input.is_action_just_pressed("shoot") and cd <= 0.0:
+			_grav_punt()
+	else:
+		if can and Input.is_action_pressed("shoot") and cd <= 0.0:
+			fire(false)
+		if can and Input.is_action_just_pressed("alt") and alt_cd <= 0.0:
+			fire(true)
 	if can and Input.is_action_just_pressed("kick") and kick_cd <= 0.0:
 		kick()
 	if can and Input.is_action_just_pressed("coin"):
@@ -128,10 +242,109 @@ func _process(delta: float) -> void:
 	if player.sliding:
 		target += Vector3(-0.04, 0.03, 0.0)
 	sway = sway.lerp(target, 1.0 - exp(-10.0 * delta))
-	vm.position = VM_POS + sway + Vector3(0.0, recoil * 0.015, recoil * 0.07)
-	vm.rotation = Vector3(recoil * 0.22, 0.0, 0.0)
-	vm.visible = not player.third_person()
-	player.avatar.aim = move_toward(player.avatar.aim, 1.0 if aim_t < 1.2 else 0.0, delta * 6.0)
+	var active_vm := grav_vm if tool == "grav" else vm
+	active_vm.position = VM_POS + sway + Vector3(0.0, recoil * 0.015, recoil * 0.07)
+	active_vm.rotation = Vector3(recoil * 0.22, 0.0, 0.0)
+	vm.visible = tool == "gun" and not player.third_person()
+	grav_vm.visible = tool == "grav" and not player.third_person()
+	tp_gun.visible = tool == "gun"
+	tp_grav.visible = tool == "grav"
+	player.avatar.aim = move_toward(player.avatar.aim, 1.0 if (aim_t < 1.2 or held != null) else 0.0, delta * 6.0)
+
+
+func _grav_grab_or_drop() -> void:
+	alt_cd = 0.16
+	if held != null:
+		drop_held()
+		grav_used.emit(false)
+		return
+	var o := _origin()
+	var fwd: Vector3 = -player.cam.global_basis.z
+	var q := PhysicsRayQueryParameters3D.create(o, o + fwd * GRAV_RANGE, 2 | 16, [player.get_rid()])
+	var r := player.get_world_3d().direct_space_state.intersect_ray(q)
+	if r.is_empty():
+		return
+	var col: Object = r.collider
+	if col is RigidBody3D and not col.get("gone"):
+		var rb := col as RigidBody3D
+		held = rb
+		held_prev_grav = rb.gravity_scale
+		rb.gravity_scale = 0.0
+		rb.sleeping = false
+		held_dist = clampf(float(rb.get("size")) * 2.4 + 2.5, 4.0, 9.0)
+		fx.burst(rb.global_position, Color(1.0, 0.65, 0.2), 12, 7.0, 0.1, 0.3)
+		recoil = 0.7
+		aim_t = 0.0
+		grav_used.emit(false)
+	elif col.has_method("hit") and not col.dead:
+		held = col
+		col.grabbed = true
+		col.flying = false
+		col.wind = 0.0
+		col.velocity = Vector3.ZERO
+		held_dist = clampf(float(col.info.scale) * 2.5 + 3.0, 4.5, 11.0)
+		fx.burst(col.global_position + Vector3.UP * float(col.info.scale), Color(1.0, 0.65, 0.2), 14, 8.0, 0.12, 0.3)
+		recoil = 0.7
+		aim_t = 0.0
+		grav_used.emit(false)
+
+
+func _grav_punt() -> void:
+	cd = 0.32
+	var fwd: Vector3 = -player.cam.global_basis.z
+	aim_t = 0.0
+	if held != null and is_instance_valid(held):
+		var obj := held
+		drop_held()
+		var launch := fwd * 54.0 + Vector3.UP * 6.0 + player.velocity * 0.45
+		if obj is RigidBody3D:
+			var rb := obj as RigidBody3D
+			rb.linear_velocity = launch
+			rb.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
+			fx.burst(rb.global_position, Color(1.0, 0.65, 0.2), 20, 14.0, 0.14, 0.35)
+		elif obj.has_method("hit") and not obj.dead:
+			obj.hit(2.0, launch, false, "grav")
+			fx.burst(obj.global_position + Vector3.UP, Color(1.0, 0.65, 0.2), 22, 14.0, 0.14, 0.35)
+		recoil = 2.4
+		player.shake = maxf(player.shake, 0.16)
+		fx.flash(muzzle(), true)
+		grav_used.emit(true)
+		return
+	var o := _origin()
+	var q := PhysicsRayQueryParameters3D.create(o, o + fwd * GRAV_PUNT_RANGE, 2 | 16, [player.get_rid()])
+	var r := player.get_world_3d().direct_space_state.intersect_ray(q)
+	var hit_any := false
+	if not r.is_empty():
+		var col: Object = r.collider
+		var push := fwd * 44.0 + Vector3.UP * 8.0 + player.velocity * 0.4
+		if col.has_method("poke"):
+			col.poke(push * 0.75, r.position, 0.0)
+			fx.burst(r.position, Color(1.0, 0.65, 0.2), 18, 12.0, 0.12, 0.35)
+			hit_any = true
+		elif col.has_method("hit") and not col.dead:
+			col.hit(1.0, push, false, "grav")
+			fx.burst(r.position, Color(1.0, 0.65, 0.2), 18, 12.0, 0.12, 0.35)
+			hit_any = true
+	if not hit_any:
+		var sphere := SphereShape3D.new()
+		sphere.radius = 2.6
+		var sq := PhysicsShapeQueryParameters3D.new()
+		sq.shape = sphere
+		sq.transform = Transform3D(Basis.IDENTITY, o + fwd * 3.5)
+		sq.collision_mask = 2 | 16
+		for sr: Dictionary in player.get_world_3d().direct_space_state.intersect_shape(sq, 12):
+			var c: Object = sr.collider
+			var push := fwd * 38.0 + Vector3.UP * 8.0 + player.velocity * 0.4
+			if c.has_method("poke"):
+				c.poke(push * 0.7, c.global_position, 0.0)
+				hit_any = true
+			elif c.has_method("hit") and not c.dead:
+				c.hit(1.0, push, false, "grav")
+				hit_any = true
+	recoil = 2.0 if hit_any else 1.2
+	player.shake = maxf(player.shake, 0.15 if hit_any else 0.06)
+	fx.flash(muzzle(), hit_any)
+	grav_used.emit(true)
 
 
 func _origin() -> Vector3:
@@ -180,7 +393,8 @@ func kick() -> void:
 		var mi: MeshInstance3D = o.mesh
 		var to: Vector3 = mi.global_position - center
 		if to.length() < 4.5 and (to.length() < 2.2 or to.normalized().dot(fwd) > 0.2):
-			o.vel = aim * 80.0
+			var brick_aim := _parry_aim(fwd, o.get("owner"))
+			o.vel = brick_aim * 80.0
 			o.parried = true
 			o.life = 4.0
 			Look.paint(mi, Color(0.4, 0.95, 1.0), 4.0)
@@ -199,6 +413,8 @@ func kick() -> void:
 			var v: Vector3 = fwd * KICK_POWER + Vector3.UP * 9.0 + player.velocity * 0.7
 			if e.wind > 0.0:
 				e.set_hero(0.8)
+				if e.kind == "ninja":
+					horde.achieve.emit("ninja")
 				e.hit(3.0, aim * 52.0 + Vector3.UP * 10.0, false, "parry")
 				fx.burst(e.global_position + Vector3.UP * sc, Color(0.5, 1.0, 1.0), 30, 18.0, 0.14, 0.4)
 				parried.emit("punch")
@@ -215,17 +431,27 @@ func kick() -> void:
 	for r: Dictionary in player.get_world_3d().direct_space_state.intersect_shape(q, 16):
 		var p: Object = r.collider
 		if p.has_method("poke"):
-			p.poke(fwd * 16.0 + Vector3.UP * 5.0 + player.velocity * 0.5, p.global_position, 0.0)
+			if p.thrown and not p.parried:
+				p.parried = true
+				p.linear_velocity = _parry_aim(fwd, horde.boss) * 55.0 + Vector3.UP * 4.0
+				p.set_instance_hero()
+				parried.emit("crate")
+			else:
+				p.poke(fwd * 16.0 + Vector3.UP * 5.0 + player.velocity * 0.5, p.global_position, 0.0)
 			any = true
 	if any:
 		player.shake = maxf(player.shake, 0.2)
 	kicked.emit(any)
 
 
-func _parry_aim(fwd: Vector3) -> Vector3:
-	var best := fwd
-	var best_dot := 0.94
+func _parry_aim(fwd: Vector3, prefer: Object = null) -> Vector3:
 	var eye: Vector3 = player.cam.global_position
+	if prefer and is_instance_valid(prefer) and not prefer.dead:
+		var pt: Vector3 = prefer.global_position + Vector3.UP * float(prefer.info.scale) - eye
+		if pt.length() < 110.0 and pt.normalized().dot(fwd) > 0.72:
+			return pt.normalized()
+	var best := fwd
+	var best_dot := 0.92
 	for e in horde.alive:
 		if e.dead or e.flying:
 			continue

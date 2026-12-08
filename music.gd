@@ -28,6 +28,12 @@ func _ready() -> void:
 	task = WorkerThreadPool.add_task(_build)
 
 
+func _exit_tree() -> void:
+	if task >= 0:
+		WorkerThreadPool.wait_for_task_completion(task)
+		task = -1
+
+
 func _cached(kind: String, f: float, len_s: float) -> PackedFloat32Array:
 	var key := "%s%.2f" % [kind, f]
 	if not cache.has(key):
@@ -91,6 +97,7 @@ func _process(delta: float) -> void:
 		if task < 0 or not WorkerThreadPool.is_task_completed(task):
 			return
 		WorkerThreadPool.wait_for_task_completion(task)
+		task = -1
 		calm = _player(done_a)
 		fight = _player(done_b)
 		calm.volume_db = -60.0

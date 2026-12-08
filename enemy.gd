@@ -15,11 +15,22 @@ const KINDS := {
 		"skin": Color(0.97, 0.82, 0.25), "shirt": Color(0.85, 0.15, 0.15), "pants": Color(0.25, 0.25, 0.3)},
 	"thrower": {"hp": 3.0, "speed": 7.5, "dmg": 10.0, "scale": 1.0, "head": 1.0, "score": 200, "style": "zombie",
 		"skin": Color(0.45, 0.88, 0.4), "shirt": Color(0.16, 0.42, 0.16), "pants": Color(0.1, 0.26, 0.1)},
+	"bomber": {"hp": 1.0, "speed": 14.5, "dmg": 0.0, "scale": 0.9, "head": 1.25, "score": 150, "style": "naruto",
+		"skin": Color(1.0, 0.3, 0.25), "shirt": Color(0.12, 0.12, 0.14), "pants": Color(0.12, 0.12, 0.14)},
+	"ninja": {"hp": 4.0, "speed": 13.0, "dmg": 14.0, "scale": 0.95, "head": 1.0, "score": 300, "style": "naruto",
+		"skin": Color(0.22, 0.22, 0.26), "shirt": Color(0.08, 0.08, 0.1), "pants": Color(0.08, 0.08, 0.1)},
+	"sniper": {"hp": 3.0, "speed": 6.0, "dmg": 22.0, "scale": 1.0, "head": 1.0, "score": 300, "style": "",
+		"skin": Color(0.75, 0.6, 1.0), "shirt": Color(0.35, 0.2, 0.55), "pants": Color(0.2, 0.12, 0.32)},
+	"flyer": {"hp": 2.0, "speed": 14.0, "dmg": 12.0, "scale": 0.8, "head": 1.15, "score": 250, "style": "",
+		"skin": Color(0.97, 0.82, 0.25), "shirt": Color(0.3, 0.8, 0.95), "pants": Color(0.95, 0.85, 0.3)},
+	"boss": {"hp": 160.0, "speed": 7.5, "dmg": 30.0, "scale": 3.2, "head": 1.3, "score": 3000, "style": "stomp", "heavy": true,
+		"skin": Color(0.97, 0.82, 0.25), "shirt": Color(0.2, 0.42, 0.9), "pants": Color(0.38, 0.72, 0.3)},
 }
 
 var kind := "noob"
 var info: Dictionary
 var hp := 3.0
+var max_hp := 3.0
 var player: CharacterBody3D
 var horde: Node3D
 var avatar: Avatar
@@ -53,12 +64,31 @@ var crumb := -1
 var stuck_t := 0.0
 var lunge_cd := 0.0
 var hero_t := 0.0
+var grabbed := false
+var fuse := 0.0
+var beep_t := 0.0
+var blink_cd := 3.0
+var aiming := 0.0
+var aim_cd := 2.0
+var aim_pt := Vector3.ZERO
+var beam: MeshInstance3D
+var dive_t := 0.0
+var dive_dir := Vector3.ZERO
+var dive_cd := 2.0
+var orbit := 0.0
+var prop_blade: Node3D
+var stomp_cd := 3.0
+var stomping := false
+var throw_cd := 4.0
+var yank_ms := -99999
+var bowl_n := 0
 
 
 func setup(k: String, p: CharacterBody3D, h: Node3D) -> void:
 	kind = k
 	info = KINDS[k]
-	hp = info.hp
+	hp = info.hp * h.hp_scale()
+	max_hp = hp
 	player = p
 	horde = h
 	nick = Talk.username()
@@ -90,6 +120,34 @@ func _ready() -> void:
 	avatar.scale = Vector3.ONE * sc
 	add_child(avatar)
 	horde.fx.blob(self, 1.6 * sc)
+	orbit = randf() * TAU
+	if kind == "sniper":
+		beam = horde.fx.beam(Color(1.0, 0.15, 0.1))
+	if kind == "flyer":
+		prop_blade = Node3D.new()
+		prop_blade.position = Vector3(0, (4.0 + 1.2 * float(info.head) + 0.15) * Avatar.S, 0)
+		avatar.add_child(prop_blade)
+		for k in 2:
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(1.4, 0.04, 0.16)
+			mi.mesh = bm
+			mi.rotation.y = k * PI * 0.5
+			mi.material_override = preload("res://look.gd").flat()
+			prop_blade.add_child(mi)
+			preload("res://look.gd").paint(mi, Color(1.0, 0.3, 0.3))
+	if kind == "bomber":
+		var b := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.32
+		sm.height = 0.64
+		sm.radial_segments = 8
+		sm.rings = 4
+		b.mesh = sm
+		b.position = Vector3(0, 2.6 * Avatar.S, 0.5 * Avatar.S)
+		b.material_override = preload("res://look.gd").flat()
+		avatar.add_child(b)
+		preload("res://look.gd").paint(b, Color(0.1, 0.1, 0.12))
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.4
 
@@ -111,6 +169,14 @@ func _physics_process(delta: float) -> void:
 		_fly(delta)
 		return
 	if dead:
+		if beam:
+			beam.visible = false
+		return
+	if grabbed:
+		return
+	if horde.frozen:
+		velocity = Vector3(0.0, velocity.y - GRAVITY * delta, 0.0)
+		move_and_slide()
 		return
 	punch_cd -= delta
 	shoot_cd -= delta
@@ -135,6 +201,9 @@ func _physics_process(delta: float) -> void:
 	var flat := Vector3(to.x, 0.0, to.z)
 	var dist := flat.length()
 	var dir := flat / dist if dist > 0.01 else Vector3.ZERO
+	if kind == "flyer" and down_t <= 0.0 and stun <= 0.0:
+		_flyer(delta, to, dist)
+		return
 	var goal: Vector3 = player.global_position
 	if not sees and crumb >= 0:
 		goal = horde.crumb(crumb)
@@ -163,10 +232,11 @@ func _physics_process(delta: float) -> void:
 		stuck_t += delta
 	else:
 		stuck_t = maxf(stuck_t - delta * 2.0, 0.0)
-	if kind == "thrower" and sees:
-		if dist < 16.0:
+	if (kind == "thrower" or kind == "sniper") and sees:
+		var near := 16.0 if kind == "thrower" else 34.0
+		if dist < near:
 			want = -dir * float(info.speed) * 0.7
-		elif dist < 30.0:
+		elif dist < near * 1.9:
 			want = dir.cross(Vector3.UP) * float(info.speed) * 0.6 * (1.0 if get_instance_id() % 2 == 0 else -1.0)
 	if player.dead or down_t > 0.0:
 		want = Vector3.ZERO
@@ -201,6 +271,8 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, atan2(-face.x, -face.z), 1.0 - exp(-10.0 * delta))
 	if player.dead or down_t > 0.0:
 		return
+	if _special(delta, dist, dir):
+		return
 	var reach := 1.3 * float(info.scale) + 0.5
 	if wind > 0.0:
 		wind -= delta
@@ -209,7 +281,7 @@ func _physics_process(delta: float) -> void:
 			avatar.windup = 0.0
 			avatar.punch = 1.0
 			if kind == "thrower":
-				horde.orb(global_position + Vector3.UP * 1.5, player)
+				horde.orb(global_position + Vector3.UP * 1.5, player, self)
 			elif to.length() < reach + 1.1:
 				var knock := 22.0 if kind == "big" else 9.0
 				player.hurt(info.dmg, dir * knock + Vector3.UP * (10.0 if kind == "big" else 4.0))
@@ -220,7 +292,7 @@ func _physics_process(delta: float) -> void:
 		punch_cd = 1.0
 		wind_max = 0.55 if kind == "big" else 0.4
 		wind = wind_max
-	if kind == "thrower" and dist < 50.0 and shoot_cd <= 0.0 and stun <= 0.0:
+	if kind == "thrower" and sees and dist < 50.0 and shoot_cd <= 0.0 and stun <= 0.0:
 		shoot_cd = randf_range(1.8, 3.0)
 		wind_max = 0.35
 		wind = wind_max
@@ -332,6 +404,7 @@ func _landed() -> void:
 func fling(v: Vector3) -> void:
 	if not flying:
 		fly_from = global_position
+		bowl_n = 0
 		if not dead and randf() < 0.75:
 			say(Talk.pick("fly"), 1.6)
 		horde.yelled.emit(1.4 if kind == "hopper" else (0.7 if kind == "big" else 1.0))
@@ -374,8 +447,10 @@ func hit(dmg: float, push: Vector3, headshot := false, how := "shot") -> bool:
 		return false
 	hp -= dmg
 	flash = 1.0
-	var big := push.length() > FLING
+	var big := push.length() > FLING * (9.0 if info.get("heavy", false) else 1.0)
 	kicked = how == "kick" or (kicked and flying)
+	if how == "fuse":
+		big = false
 	if hp <= 0.0:
 		dead = true
 		collision_layer = 0
@@ -388,8 +463,12 @@ func hit(dmg: float, push: Vector3, headshot := false, how := "shot") -> bool:
 	if big:
 		fling(push)
 	else:
-		velocity += push
-		stun = maxf(stun, 0.12)
+		velocity += push * (0.15 if info.get("heavy", false) else 1.0)
+		stun = maxf(stun, 0.12 if not info.get("heavy", false) else 0.0)
+		if kind == "ninja" and is_on_floor() and randf() < 0.4:
+			var side := push.cross(Vector3.UP).normalized() * (1.0 if randf() < 0.5 else -1.0)
+			velocity = side * 20.0 + Vector3.UP * 6.0
+			horde.fx.burst(global_position + Vector3.UP, Color(0.6, 0.6, 0.65), 10, 5.0, 0.3, 0.4)
 		if randf() < 0.3 and horde.can_talk():
 			say(Talk.pick("hurt"), 1.4)
 	return false
@@ -403,16 +482,157 @@ func yank(toward: Vector3) -> void:
 	var v := d / t
 	v.y += 0.5 * GRAVITY * t
 	fling(v)
+	yank_ms = Time.get_ticks_msec()
 	say(Talk.pick("yank"), 1.4)
 
 
 func pop(v: Vector3) -> void:
 	if not is_inside_tree():
 		return
+	if kicked:
+		horde.home_run(self, Vector2(global_position.x - fly_from.x, global_position.z - fly_from.z).length())
+		kicked = false
 	var push := v.normalized() * clampf(v.length() * 0.6, 4.0, 26.0) + Vector3.UP * 4.0
 	horde.fx.gib(avatar.pieces(), push)
 	horde.fx.burst(global_position + Vector3.UP * float(info.scale), Color(0.85, 0.08, 0.08), 22, 11.0, 0.14, 0.7)
 	horde.popped.emit()
+	if kind == "bomber":
+		horde.call_deferred("bomb", global_position + Vector3.UP)
+	if kind == "boss":
+		horde.fx.explosion(global_position + Vector3.UP * 3.0, 12.0)
+		horde.fx.gib(avatar.pieces(), Vector3.UP * 20.0)
+	if beam:
+		beam.queue_free()
 	dead = true
 	flying = false
 	queue_free()
+
+
+func _special(delta: float, dist: float, dir: Vector3) -> bool:
+	match kind:
+		"bomber":
+			if fuse > 0.0:
+				fuse -= delta
+				flash = 1.0 if int(fuse * 12.0) % 2 == 0 else 0.0
+				beep_t -= delta
+				if beep_t <= 0.0:
+					beep_t = 0.12
+					horde.beeped.emit()
+				if fuse <= 0.0:
+					hit(99.0, Vector3.ZERO, false, "fuse")
+				return true
+			if dist < 4.5 and absf(player.global_position.y - global_position.y) < 3.0:
+				fuse = 0.75
+				say("bye", 1.0)
+			return true
+		"ninja":
+			blink_cd -= delta
+			if sees and dist > 8.0 and dist < 45.0 and blink_cd <= 0.0 and wind <= 0.0:
+				blink_cd = randf_range(3.5, 5.5)
+				var back: Vector3 = player.cam.global_basis.z
+				back.y = 0.0
+				var target: Vector3 = player.global_position + back.normalized() * 3.0
+				var q := PhysicsRayQueryParameters3D.create(target + Vector3.UP * 6.0, target + Vector3.DOWN * 10.0, 1)
+				var r := get_world_3d().direct_space_state.intersect_ray(q)
+				if not r.is_empty():
+					horde.fx.smoke(global_position + Vector3.UP, 8, 0.6)
+					global_position = (r.position as Vector3) + Vector3.UP * 0.1
+					velocity = Vector3.ZERO
+					horde.fx.smoke(global_position + Vector3.UP, 8, 0.6)
+					horde.blinked.emit()
+					wind_max = 0.42
+					wind = wind_max
+					punch_cd = 0.0
+					if randf() < 0.5:
+						say("nothin personnel kid", 1.5)
+		"sniper":
+			var eye := global_position + Vector3.UP * 1.5
+			var chest: Vector3 = player.global_position + Vector3.UP * 1.0
+			aim_cd -= delta
+			if not sees:
+				aiming = 0.0
+				beam.visible = false
+				return true
+			if aiming <= 0.0 and aim_cd <= 0.0 and dist < 95.0:
+				aiming = 1.5
+				aim_pt = chest + Vector3(randf_range(-3, 3), 1.0, randf_range(-3, 3))
+			if aiming > 0.0:
+				aiming -= delta
+				aim_pt = aim_pt.lerp(chest, 1.0 - exp(-2.4 * delta))
+				var d := (aim_pt - eye).normalized()
+				var q := PhysicsRayQueryParameters3D.create(eye, eye + d * 140.0, 1)
+				var r := get_world_3d().direct_space_state.intersect_ray(q)
+				var end: Vector3 = r.position if not r.is_empty() else eye + d * 140.0
+				horde.fx.stretch(beam, eye, end)
+				if aiming <= 0.0:
+					beam.visible = false
+					aim_cd = randf_range(2.2, 3.2)
+					horde.fx.tracer(eye, end, true)
+					horde.fx.flash(eye, true)
+					horde.sniped.emit()
+					var ab := end - eye
+					var t := clampf((chest - eye).dot(ab) / maxf(ab.length_squared(), 0.01), 0.0, 1.0)
+					if (eye + ab * t).distance_to(chest) < 1.0:
+						player.hurt(info.dmg, d * 8.0)
+			else:
+				beam.visible = false
+			return true
+		"boss":
+			stomp_cd -= delta
+			throw_cd -= delta
+			if stomping and is_on_floor() and velocity.y <= 0.0:
+				stomping = false
+				horde.boss_stomp(self, global_position)
+			if not stomping and stomp_cd <= 0.0 and dist < 18.0 and is_on_floor():
+				stomp_cd = randf_range(3.5, 5.0)
+				stomping = true
+				velocity.y = 17.0
+				say("STOMP", 1.0)
+			if throw_cd <= 0.0 and sees and dist > 14.0:
+				throw_cd = randf_range(3.5, 5.0)
+				avatar.punch = 1.0
+				horde.boss_throw(self)
+	return false
+
+
+func _flyer(delta: float, to: Vector3, dist: float) -> void:
+	prop_blade.rotation.y += delta * 30.0
+	dive_cd -= delta
+	if dive_t > 0.0:
+		dive_t -= delta
+		velocity = dive_dir * 30.0
+		move_and_slide()
+		if (player.global_position + Vector3.UP).distance_to(global_position + Vector3.UP * 0.8) < 1.8 and not player.dead:
+			player.hurt(info.dmg, dive_dir * 10.0 + Vector3.UP * 5.0)
+			dive_t = 0.0
+			velocity = -dive_dir * 8.0 + Vector3.UP * 10.0
+			if randf() < 0.5:
+				say(Talk.pick("punch"))
+		elif get_slide_collision_count() > 0:
+			dive_t = 0.0
+			stun = 1.4
+			down_t = 1.2
+			horde.fx.dust(global_position, 2.0)
+		return
+	if wind > 0.0:
+		wind -= delta
+		avatar.windup = 1.0
+		velocity = velocity.lerp(Vector3.ZERO, 1.0 - exp(-6.0 * delta))
+		move_and_slide()
+		if wind <= 0.0:
+			avatar.windup = 0.0
+			dive_dir = (player.global_position + Vector3.UP - global_position).normalized()
+			dive_t = 1.1
+		return
+	orbit += delta * 0.9
+	var target: Vector3 = player.global_position + Vector3(cos(orbit), 0.0, sin(orbit)) * 11.0 + Vector3.UP * 8.0
+	var want := (target - global_position).limit_length(1.0) * float(info.speed)
+	velocity = velocity.lerp(want, 1.0 - exp(-2.5 * delta))
+	move_and_slide()
+	var face := Vector3(to.x, 0.0, to.z).normalized()
+	if face != Vector3.ZERO:
+		rotation.y = lerp_angle(rotation.y, atan2(-face.x, -face.z), 1.0 - exp(-8.0 * delta))
+	if sees and dive_cd <= 0.0 and dist < 30.0 and not player.dead:
+		dive_cd = randf_range(2.5, 4.0)
+		wind_max = 0.5
+		wind = wind_max

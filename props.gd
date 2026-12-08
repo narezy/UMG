@@ -10,9 +10,11 @@ const DOMINO := [Color(1.0, 1.0, 1.0), Color(0.25, 0.25, 0.3)]
 var horde: Node3D
 var bodies: Array[Prop] = []
 var barrels: Array[Prop] = []
+var thrown: Array[Prop] = []
+var extra: Array[Prop] = []
 
 
-func spawn(spots: Array[Dictionary]) -> void:
+func spawn(spots: Array) -> void:
 	var k := 0
 	for sp in spots:
 		var p: Vector3 = sp.pos
@@ -30,6 +32,14 @@ func spawn(spots: Array[Dictionary]) -> void:
 			"domino":
 				_domino(p - Vector3.UP * 1.7, DOMINO[k % 2], float(sp.yaw))
 		k += 1
+
+
+func extra_prop(kind: String, pos: Vector3, yaw := 0.0) -> void:
+	var before := bodies.size()
+	spawn([{"kind": kind, "pos": pos, "yaw": yaw}])
+	for i in range(before, bodies.size()):
+		bodies[i].sleeping = false
+		extra.append(bodies[i])
 
 
 func build() -> void:
@@ -151,6 +161,7 @@ func explode(b: Prop) -> void:
 	if b.gone:
 		return
 	b.gone = true
+	horde.note_barrel()
 	b.visible = false
 	b.freeze = true
 	b.collision_layer = 0
@@ -160,6 +171,29 @@ func explode(b: Prop) -> void:
 	for o in barrels:
 		if not o.gone and o.global_position.distance_to(at) < 7.5:
 			get_tree().create_timer(randf_range(0.08, 0.18), false).timeout.connect(explode.bind(o))
+
+
+func throw(from: Vector3, aim: Vector3) -> void:
+	var m := BoxMesh.new()
+	m.size = Vector3.ONE * 2.4
+	var s := BoxShape3D.new()
+	s.size = m.size
+	var b := _body("crate", m, s, from, Color(1.0, 0.45, 0.3), 12.0, 0.1, Look.world())
+	b.sleeping = false
+	b.gravity_scale = 3.0
+	b.thrown = true
+	var d := aim - from
+	var t := clampf(d.length() / 30.0, 0.6, 1.6)
+	var g := 9.8 * 3.0
+	b.linear_velocity = Vector3(d.x / t, d.y / t + 0.5 * g * t, d.z / t)
+	b.angular_velocity = Vector3(randf_range(-4, 4), randf_range(-4, 4), randf_range(-4, 4))
+	bodies.erase(b)
+	bodies.append(b)
+	thrown.append(b)
+	while thrown.size() > 6:
+		var old: Prop = thrown.pop_front()
+		bodies.erase(old)
+		old.queue_free()
 
 
 func blast(pos: Vector3, r: float, power: float) -> void:
@@ -176,7 +210,18 @@ func blast(pos: Vector3, r: float, power: float) -> void:
 		p.angular_velocity += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 8.0 * f
 
 
+func clear_extra() -> void:
+	for p in thrown + extra:
+		bodies.erase(p)
+		barrels.erase(p)
+		if is_instance_valid(p):
+			p.queue_free()
+	thrown.clear()
+	extra.clear()
+
+
 func reset() -> void:
+	clear_extra()
 	for p in bodies:
 		p.gone = false
 		p.visible = true

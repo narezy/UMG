@@ -98,6 +98,8 @@ var sens := 0.0022
 var pad_sens := 1.0
 var base_fov := 95.0
 var input_enabled := true
+var god := false
+var grav := 1.0
 var avatar: Avatar
 var hp := HP_MAX
 var dead := false
@@ -188,6 +190,10 @@ func look(e: InputEventMouseMotion) -> void:
 	_turn(e.screen_relative * sens)
 
 
+func look_delta(d: Vector2) -> void:
+	_turn(d * sens)
+
+
 func _turn(r: Vector2) -> void:
 	rotate_y(-r.x)
 	head.rotation.x = clampf(head.rotation.x - r.y, -1.55, 1.55)
@@ -216,7 +222,7 @@ func respawn(pos: Vector3, yaw: float) -> void:
 
 
 func hurt(amount: float, push: Vector3) -> void:
-	if dead:
+	if dead or god:
 		return
 	hp -= amount
 	hurt_t = 0.0
@@ -421,7 +427,7 @@ func _physics_process(delta: float) -> void:
 	elif slamming:
 		velocity.y = -SLAM_SPEED
 	elif hook_on or (not wallrunning and not on_floor):
-		velocity.y -= GRAVITY * delta
+		velocity.y -= GRAVITY * grav * delta
 	if hook_on and dash_t <= 0.0:
 		hv = _hook_pull(hv, delta)
 
@@ -548,7 +554,7 @@ func _accelerate(hv: Vector3, dir: Vector3, wish_speed: float, accel: float, del
 
 func _ground_move(hv: Vector3, wish: Vector3, delta: float) -> Vector3:
 	if sliding:
-		var g := Vector3.DOWN * GRAVITY
+		var g := Vector3.DOWN * GRAVITY * grav
 		var along := g - floor_n * g.dot(floor_n)
 		hv += Vector3(along.x, 0.0, along.z) * delta
 		var s := hv.length()
