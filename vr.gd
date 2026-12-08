@@ -20,6 +20,7 @@ var held := {}
 var trig_was := false
 var scroll_t := 0.0
 var was_menu := false
+var hud_yaw := 0.0
 
 
 func setup() -> void:
@@ -82,7 +83,8 @@ func setup() -> void:
 	pm.no_depth_test = true
 	pm.render_priority = 10
 	panel.material_override = pm
-	main.view.add_child(panel)
+	origin.add_child(panel)
+	main.hud.dot.visible = false
 	laser = MeshInstance3D.new()
 	var lb := BoxMesh.new()
 	lb.size = Vector3(0.006, 0.006, 1.0)
@@ -136,6 +138,7 @@ func _process(delta: float) -> void:
 	if not menu and absf(t.x) > 0.25 and not get_tree().paused:
 		p.rotate_y(-t.x * TURN * delta)
 	_align()
+	_center()
 	for action: String in BIND:
 		var b: Array = BIND[action]
 		var on := _btn(left if b[0] == "l" else right, b[1])
@@ -166,30 +169,40 @@ func _align() -> void:
 	origin.global_transform = keep * cam.transform.affine_inverse()
 
 
+func _center() -> void:
+	var p: CharacterBody3D = main.player
+	var off := cam.global_position - p.global_position
+	off.y = 0.0
+	if off.length() < 0.002:
+		return
+	if off.length() < 1.5 and not get_tree().paused:
+		p.move_and_collide(off)
+	var after := cam.global_position - p.global_position
+	after.y = 0.0
+	origin.global_position -= after
+
+
 func _place(delta: float, menu: bool) -> void:
-	var f := -cam.global_basis.z
+	var f := -cam.transform.basis.z
 	f.y = 0.0
 	if f.length() < 0.1:
 		f = Vector3.FORWARD
-	f = f.normalized()
-	var eye := cam.global_position
-	var want: Vector3
+	var yaw := atan2(-f.x, -f.z)
+	var eye := cam.transform.origin
 	if menu:
 		if not was_menu:
-			want = eye + f * 1.7
-			_face(want, eye)
+			hud_yaw = yaw
+			_face(eye + Vector3(-sin(yaw), 0.0, -cos(yaw)) * 1.7, eye)
 		return
-	want = eye + f * 1.35 + Vector3.DOWN * 0.42
-	var cur := panel.global_position
-	var k := 1.0 - exp(-8.0 * delta)
-	_face(cur.lerp(want, k) if cur.distance_to(want) < 3.0 else want, eye)
+	hud_yaw = lerp_angle(hud_yaw, yaw, 1.0 - exp(-10.0 * delta))
+	_face(eye + Vector3(-sin(hud_yaw), 0.0, -cos(hud_yaw)) * 1.35 + Vector3.DOWN * 0.42, eye)
 
 
 func _face(at: Vector3, eye: Vector3) -> void:
 	var back := (eye - at)
 	if back.length() < 0.01:
 		return
-	panel.global_transform = Transform3D(Basis.looking_at(-back.normalized(), Vector3.UP), at)
+	panel.transform = Transform3D(Basis.looking_at(-back.normalized(), Vector3.UP), at)
 
 
 func _pointer(delta: float) -> void:

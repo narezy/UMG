@@ -453,7 +453,7 @@ func _process(delta: float) -> void:
 		pips[i].size.x = 46.0 * f
 		pips[i].color = Color(1, 1, 1, 0.95) if f >= 1.0 else Color(1, 1, 1, 0.45)
 	lines.material.set_shader_parameter("amount", clampf((s - 24.0) / 45.0, 0.0, 1.0))
-	click.visible = not main.touch and main.mode != "title" and not main.umod.opened and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not get_tree().paused
+	click.visible = not main.touch and not main.vr_on and main.mode != "title" and not main.umod.opened and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not get_tree().paused
 	best_cd -= delta
 	var hp: float = player.hp
 	hp_fill.size.x = 260.0 * hp / 100.0
