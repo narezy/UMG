@@ -13,29 +13,26 @@ var barrels: Array[Prop] = []
 
 
 func build() -> void:
-	_pyramid(Vector3(-55.0, 0.0, 10.0), 6)
+	_pyramid(Vector3(-40.0, 0.0, 20.0), 6)
 	for p: Vector3 in [Vector3(25, 0, 25), Vector3(-25, 0, 25), Vector3(25, 0, -25), Vector3(-25, 0, -25)]:
 		for i in 5:
 			_crate(p + Vector3(0.0, 0.8 + i * 1.62, 0.0))
-	for y in 3:
-		for x in 8:
-			_crate(Vector3(-5.67 + x * 1.62, 0.8 + y * 1.62, -300.0))
-	for i in 26:
-		var x := -62.0 - i * 2.3
-		_domino(Vector3(x, 0.0, 42.0 + sin(i * 0.35) * 5.0), DOMINO[i % 2])
-	_ball(Vector3(-64.0, 1.3, -30.0), 1.3, 30.0, Color(0.2, 0.2, 0.26), 0.1)
+	for i in 28:
+		var a := deg_to_rad(195.0 + i * 2.3)
+		var t := Vector3(cos(a), 0.0, -sin(a))
+		_domino(Vector3(sin(a), 0.0, cos(a)) * 44.0, DOMINO[i % 2], atan2(-t.z, t.x))
+	_ball(Vector3(0.0, 1.3, 23.0), 1.3, 30.0, Color(0.2, 0.2, 0.26), 0.1)
 	for row in 4:
 		for j in row + 1:
-			_pin(Vector3(-100.0 - row * 1.6, 0.0, -30.0 + (j - row * 0.5) * 1.5))
+			_pin(Vector3((j - row * 0.5) * 1.5, 0.0, 36.0 + row * 1.6))
 	for p: Vector3 in [
-		Vector3(-45, 0, -8), Vector3(-80, 0, 20), Vector3(20, 0, -32), Vector3(-20, 0, 36), Vector3(40, 0, 45),
-		Vector3(100, 0, 9), Vector3(-10, 0, -75), Vector3(0, 0, 165), Vector3(70, 0, 100),
+		Vector3(-30, 0, -40), Vector3(40, 0, -35), Vector3(-52, 0, -5), Vector3(25, 0, 40), Vector3(52, 0, 25), Vector3(-35, 0, 45),
 	]:
 		for k in 3:
 			var a := TAU * k / 3.0
 			_barrel(p + Vector3(cos(a), 0.0, sin(a)) * 0.75)
 	var bi := 0
-	for p: Vector3 in [Vector3(12, 0, 12), Vector3(-12, 0, 14), Vector3(18, 0, -10), Vector3(-16, 0, -14), Vector3(60, 0, 90), Vector3(-70, 0, -60)]:
+	for p: Vector3 in [Vector3(12, 0, 12), Vector3(-12, 0, 14), Vector3(18, 0, -10), Vector3(-16, 0, -14), Vector3(35, 0, 10), Vector3(-35, 0, -10)]:
 		_ball(p + Vector3.UP * 1.3, 1.2, 1.5, BALLS[bi % BALLS.size()], 0.8)
 		bi += 1
 
@@ -82,12 +79,14 @@ func _pyramid(origin: Vector3, base: int) -> void:
 			_crate(origin + Vector3(0.0, 0.8 + row * 1.62, (i - (base - row - 1) * 0.5) * 1.65))
 
 
-func _domino(pos: Vector3, c: Color) -> void:
+func _domino(pos: Vector3, c: Color, yaw: float) -> void:
 	var m := BoxMesh.new()
 	m.size = Vector3(0.5, 3.4, 2.0)
 	var s := BoxShape3D.new()
 	s.size = m.size
-	_body("domino", m, s, pos + Vector3.UP * 1.7, c, 3.0, 0.05, Look.flat())
+	var b := _body("domino", m, s, pos + Vector3.UP * 1.7, c, 3.0, 0.05, Look.flat())
+	b.rotation.y = yaw
+	b.home = b.global_transform
 
 
 func _pin(pos: Vector3) -> void:

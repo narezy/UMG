@@ -26,9 +26,10 @@ func _ready() -> void:
 	sounds.hit = _make(_chirp(0.05, 1500.0, 1100.0, 60.0, 0.4), -12.0)
 	sounds.kill = _make(_mix(_noise(0.3, 0.2, 12.0, 0.7), _chirp(0.3, 220.0, 50.0, 12.0, 0.8)), -4.0)
 	sounds.hurt = _make(_mix(_chirp(0.25, 160.0, 70.0, 12.0, 0.8), _noise(0.2, 0.3, 20.0, 0.4)), -4.0)
-	sounds.horn = _make(_mix(_chirp(1.2, 110.0, 110.0, 2.5, 0.5), _chirp(1.2, 165.0, 165.0, 2.5, 0.35)), -6.0)
-	sounds.die = _make(_chirp(1.4, 300.0, 40.0, 2.0, 0.8), -4.0)
-	sounds.yell = _make(_scream(0.9, 520.0, 380.0), -9.0)
+	sounds.horn = _make(_mix(_mix(_noise(0.5, 0.5, 7.0, 0.6), _chirp(0.18, 180.0, 60.0, 18.0, 0.9)), _bell(0.5, 880.0)), -6.0)
+	sounds.die = _make(_mix(_noise(0.4, 0.4, 10.0, 0.9), _chirp(0.3, 140.0, 45.0, 12.0, 1.0)), -3.0)
+	sounds.yell = _make(_scream(0.55, 560.0, 470.0), -13.0)
+	sounds.ring = _make(_mix(_chirp(0.25, 700.0, 1400.0, 9.0, 0.4), _bell(0.4, 1760.0)), -8.0)
 	sounds.boing = _make(_boing(0.45), -5.0)
 	sounds.kick = _make(_mix(_noise(0.14, 0.5, 30.0, 0.7), _chirp(0.14, 170.0, 55.0, 25.0, 0.9)), -2.0)
 	sounds.whoosh = _make(_sweep(0.18), -12.0)
@@ -229,7 +230,7 @@ func _scream(length: float, f0: float, f1: float) -> PackedFloat32Array:
 	var y := 0.0
 	for i in n:
 		var t := float(i) / RATE
-		var f := lerpf(f0, f1, t / length) * (1.0 + 0.06 * sin(TAU * 7.0 * t))
+		var f := lerpf(f0, f1, t / length)
 		ph += f / RATE
 		var saw := 2.0 * fmod(ph, 1.0) - 1.0
 		y += 0.35 * (saw - y)

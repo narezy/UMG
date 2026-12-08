@@ -288,7 +288,7 @@ func _spawn() -> void:
 		var p := player.global_position + Vector3(sin(a), 0.0, cos(a)) * d
 		if absf(p.x) > 1000.0 or absf(p.z) > 1000.0:
 			continue
-		var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 120.0, p.z), Vector3(p.x, -5.0, p.z), 1)
+		var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 320.0, p.z), Vector3(p.x, -80.0, p.z), 1)
 		var r := space.intersect_ray(q)
 		if r.is_empty() or (r.normal as Vector3).y < 0.7:
 			continue

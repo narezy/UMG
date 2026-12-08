@@ -101,12 +101,9 @@ func _process(delta: float) -> void:
 	if horde and horde.enabled and horde.fighting and not player.dead:
 		want = 1.0
 	heat = move_toward(heat, want, delta * (1.5 if want > heat else 0.4))
-	var v := maxf(volume, 0.0001)
+	var v := maxf(volume, 0.0001) * (0.35 if player.dead else 1.0)
 	calm.volume_db = linear_to_db(v * (1.0 - heat * 0.85) * 0.9 + 0.0001)
 	fight.volume_db = linear_to_db(v * heat + 0.0001)
-	var pitch := 0.92 if player.dead else 1.0
-	calm.pitch_scale = lerpf(calm.pitch_scale, pitch, delta * 2.0)
-	fight.pitch_scale = calm.pitch_scale
 
 
 func _encode(s: PackedFloat32Array) -> PackedByteArray:

@@ -44,7 +44,7 @@ void vertex() {
 void fragment() {
 	float far = smoothstep(25.0, 70.0, length(VERTEX));
 	vec2 uv = mix(uv_p, uv_a.xy / uv_a.z, ps1_on * 0.3 * far);
-	vec3 c = tint.rgb;
+	vec3 c = tint.rgb * COLOR.rgb;
 	if (use_tex) {
 		c *= texture(tex, uv).rgb;
 	}
@@ -53,6 +53,6 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	if (ps1_sil > 0.5) {
 		ALBEDO = vec3(0.0);
-		EMISSION = vec3(hero * 5.0);
+		EMISSION = vec3(hero);
 	}
 }

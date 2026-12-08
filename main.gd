@@ -142,6 +142,8 @@ func _ready() -> void:
 	horde.rank_up.connect(func(n: int) -> void: hud.rank_pop(n))
 	horde.float_text.connect(func(p: Vector3, t: String, c: Color, sz: int) -> void: hud.add_float(p, t, c, sz))
 	player.trick.connect(func(_t: String, _g: float) -> void: horde.bump(0.12))
+	world.player = player
+	world.ring_passed.connect(_on_ring)
 	coins.ricochet.connect(_on_ricochet)
 	coins.picked.connect(func(n: int) -> void: hud.coin(n))
 	coins.tossed.connect(func() -> void: hud.coin(coins.bank))
@@ -189,7 +191,6 @@ func _inputs() -> void:
 	_act("kick", [KEY_F], [JOY_BUTTON_RIGHT_STICK], [], [MOUSE_BUTTON_XBUTTON2])
 	_act("coin", [KEY_G], [JOY_BUTTON_DPAD_UP], [], [MOUSE_BUTTON_MIDDLE])
 	_act("view", [KEY_V], [JOY_BUTTON_Y], [])
-	_act("reset", [KEY_R], [JOY_BUTTON_BACK], [])
 	_act("pause", [KEY_ESCAPE], [JOY_BUTTON_START], [])
 	_act("fullscreen", [KEY_F11], [], [])
 
@@ -281,8 +282,6 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("pause"):
 		menu.open()
 		get_viewport().set_input_as_handled()
-	elif e.is_action_pressed("reset") and not player.dead:
-		respawn()
 	elif e.is_action_pressed("view"):
 		set_setting("third", not settings.third)
 	elif e.is_action_pressed("fullscreen"):
@@ -334,9 +333,9 @@ func impact(ms: int) -> void:
 
 func _on_parry(what: String) -> void:
 	var now := Time.get_ticks_msec()
-	stop_until = now + 260
-	slow_until = now + 700
-	sil_until = now + 170
+	stop_until = now + 140
+	slow_until = now + 350
+	sil_until = now + 85
 	after_sil = true
 	player.hp = minf(player.HP_MAX, player.hp + 30.0)
 	player.stamina = player.STAMINA_MAX
@@ -344,6 +343,21 @@ func _on_parry(what: String) -> void:
 	player.fov_kick = maxf(player.fov_kick, 14.0)
 	horde.bump(0.8)
 	hud.parry(what)
+
+
+func _on_ring(pos: Vector3) -> void:
+	var v := player.velocity
+	var dir := v.normalized() if v.length() > 1.0 else -player.global_basis.z
+	player.impulse += dir * 14.0 + Vector3.UP * 3.0
+	player.fov_kick = maxf(player.fov_kick, 12.0)
+	player.stamina = player.STAMINA_MAX
+	aberr = maxf(aberr, 0.7)
+	screen_flash(Color(1.0, 0.85, 0.3), 0.12)
+	horde.bump(0.25)
+	coins.bank += 1
+	hud.coin(coins.bank)
+	hud.add_float(pos + Vector3.UP * 5.0, "BOOST!", Color(1.0, 0.85, 0.3), 30)
+	sfx.play("ring")
 
 
 func _on_ricochet(chain: int, pos: Vector3) -> void:
@@ -366,6 +380,8 @@ func _post(now: int) -> void:
 		env.background_mode = Environment.BG_COLOR if sil else Environment.BG_SKY
 		env.background_color = Color.BLACK
 		env.fog_enabled = not sil
+		env.glow_enabled = not sil
+		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if sil else Environment.TONE_MAPPER_FILMIC
 		if not sil and after_sil:
 			after_sil = false
 			screen_flash(Color(0.85, 1.0, 1.0), 0.55)
