@@ -39,6 +39,7 @@ func _ready() -> void:
 	_slider(v, "stick sensitivity", 0.2, 3.0, 0.05, "pad")
 	_slider(v, "fov", 70.0, 120.0, 1.0, "fov")
 	_slider(v, "volume", 0.0, 1.0, 0.01, "volume")
+	_slider(v, "music", 0.0, 1.0, 0.01, "music")
 	fullscreen = _check(v, "fullscreen", "fullscreen")
 	checks.append(_check(v, "ps1 graphics", "ps1"))
 	checks.append(_check(v, "evil dudes", "enemies"))

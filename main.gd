@@ -9,15 +9,16 @@ const Fx := preload("res://fx.gd")
 const Gun := preload("res://gun.gd")
 const Horde := preload("res://horde.gd")
 const Props := preload("res://props.gd")
+const Music := preload("res://music.gd")
 const POST := preload("res://post.gdshader")
 const SPAWN := Vector3(0.0, 0.5, 0.0)
 const CFG_PATH := "user://settings.cfg"
 const BASE_SENS := 0.0022
-const PS1_HEIGHT := 240.0
+const PS1_HEIGHT := 360.0
 
 var settings := {
 	"sens": 1.0, "pad": 1.0, "fov": 95.0, "volume": 0.8, "fullscreen": false,
-	"ps1": true, "enemies": true, "third": false,
+	"ps1": true, "enemies": true, "third": false, "music": 0.6,
 }
 var best := 0.0
 var best_score := 0
@@ -36,6 +37,11 @@ var sfx: Sfx
 var stop_until := 0
 var slow_until := 0
 var death_t := 0.0
+var music: Music
+var flash_c := Color(0, 0, 0, 0)
+var aberr := 0.0
+var impact_until := 0
+var last_ms := 0
 
 
 func _ready() -> void:
@@ -89,6 +95,11 @@ func _ready() -> void:
 	sfx.gun = gun
 	sfx.horde = horde
 	add_child(sfx)
+	music = Music.new()
+	music.horde = horde
+	music.player = player
+	add_child(music)
+	fx.speed_fx(player)
 	hud = Hud.new()
 	hud.player = player
 	hud.main = self
@@ -104,6 +115,35 @@ func _ready() -> void:
 	gun.kicked.connect(func(c: bool) -> void:
 		if c:
 			hitstop(70))
+	gun.parried.connect(_on_parry)
+	horde.killed.connect(func(_t: String, _p: int) -> void:
+		aberr = maxf(aberr, 0.45)
+		screen_flash(Color(1, 1, 1), 0.07))
+	horde.boomed.connect(func() -> void:
+		aberr = maxf(aberr, 1.0)
+		screen_flash(Color(1.0, 0.6, 0.2), 0.16))
+	horde.rank_up.connect(func(n: int) -> void: hud.rank_pop(n))
+	horde.float_text.connect(func(p: Vector3, t: String, c: Color, sz: int) -> void: hud.add_float(p, t, c, sz))
+	player.trick.connect(func(_t: String, _g: float) -> void: horde.bump(0.12))
+	player.hurt_taken.connect(func(_a: float) -> void:
+		aberr = maxf(aberr, 0.7)
+		screen_flash(Color(1.0, 0.1, 0.05), 0.22))
+	player.slam_landed.connect(func(pw: float) -> void:
+		fx.dust(player.global_position, 3.0 + pw * 0.6)
+		if pw > 5.0:
+			impact(45)
+			aberr = maxf(aberr, 0.8))
+	player.landed.connect(func(imp: float) -> void:
+		if imp > 22.0 and not player.slamming:
+			fx.dust(player.global_position, 2.0 + imp * 0.05))
+	player.dashed.connect(func() -> void:
+		aberr = maxf(aberr, 0.5)
+		fx.burst(player.global_position + Vector3.UP, Color(0.8, 0.95, 1.0), 16, 8.0, 0.1, 0.3))
+	player.padded.connect(func(kind: String) -> void:
+		var c := Color(0.35, 1.0, 0.45) if kind == "jump" else (Color(0.3, 0.85, 1.0) if kind == "bounce" else Color(1.0, 0.6, 0.15))
+		fx.burst(player.global_position + Vector3.UP * 0.3, c, 22, 12.0, 0.14, 0.45)
+		aberr = maxf(aberr, 0.4))
+	player.hooked.connect(func() -> void: fx.burst(player.hook_point, Color(0.4, 0.95, 1.0), 12, 7.0, 0.1, 0.3))
 	get_viewport().size_changed.connect(_resize)
 	_apply()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -242,6 +282,7 @@ func _process(delta: float) -> void:
 	if now < stop_until:
 		ts = 0.05
 	Engine.time_scale = ts
+	_post(now)
 	if player.global_position.y < -60.0 and not player.dead:
 		respawn()
 	var s := player.horizontal_speed()
@@ -260,6 +301,44 @@ func _process(delta: float) -> void:
 			respawn()
 
 
+func screen_flash(c: Color, a: float) -> void:
+	flash_c = Color(c.r, c.g, c.b, maxf(flash_c.a, a))
+
+
+func impact(ms: int) -> void:
+	impact_until = Time.get_ticks_msec() + ms
+
+
+func _on_parry(what: String) -> void:
+	hitstop(180)
+	impact(60)
+	slowmo(450)
+	screen_flash(Color(0.85, 1.0, 1.0), 0.45)
+	aberr = 1.4
+	player.hp = minf(player.HP_MAX, player.hp + 30.0)
+	player.stamina = player.STAMINA_MAX
+	player.shake = maxf(player.shake, 0.35)
+	player.fov_kick = maxf(player.fov_kick, 14.0)
+	horde.bump(0.8)
+	hud.parry(what)
+
+
+func _post(now: int) -> void:
+	var dt := clampf((now - last_ms) / 1000.0, 0.0, 0.1)
+	last_ms = now
+	flash_c.a = maxf(flash_c.a - dt * 3.5, 0.0)
+	aberr = maxf(aberr - dt * 2.5, 0.0)
+	var m := screen.material as ShaderMaterial
+	var spd := player.velocity.length()
+	m.set_shader_parameter("speed", clampf((spd - 25.0) / 70.0, 0.0, 1.0))
+	m.set_shader_parameter("aberr", aberr)
+	m.set_shader_parameter("impact", 1.0 if now < impact_until else 0.0)
+	m.set_shader_parameter("flash", flash_c)
+	var low := clampf((35.0 - player.hp) / 35.0, 0.0, 1.0) * 0.5
+	m.set_shader_parameter("desat", 0.75 if player.dead else low)
+	fx.update_speed(player.velocity)
+
+
 func hitstop(ms: int) -> void:
 	stop_until = Time.get_ticks_msec() + ms
 
@@ -270,6 +349,8 @@ func slowmo(ms: int) -> void:
 
 func _on_died() -> void:
 	death_t = 3.0
+	impact(110)
+	screen_flash(Color(1.0, 0.1, 0.05), 0.5)
 	slowmo(1200)
 	hud.show_death(horde.score, horde.wave)
 	save()
@@ -290,6 +371,7 @@ func _apply() -> void:
 	player.base_fov = float(settings.fov)
 	player.set_third_person(bool(settings.third))
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(settings.volume), 0.0001)))
+	music.volume = float(settings.music)
 	var ps1 := bool(settings.ps1)
 	RenderingServer.global_shader_parameter_set("ps1_on", 1.0 if ps1 else 0.0)
 	(screen.material as ShaderMaterial).set_shader_parameter("enabled", ps1)

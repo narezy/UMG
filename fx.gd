@@ -6,6 +6,8 @@ const MAX_GIBS := 90
 var gibs: Array[RigidBody3D] = []
 var spark_mat: StandardMaterial3D
 var blob_tex: ImageTexture
+var shrink: Curve
+var streaks: CPUParticles3D
 
 
 func _ready() -> void:
@@ -19,6 +21,9 @@ func _ready() -> void:
 			var d := Vector2(x - n * 0.5 + 0.5, y - n * 0.5 + 0.5).length() / (n * 0.5)
 			img.set_pixel(x, y, Color(0, 0, 0, clampf(1.0 - d, 0.0, 1.0) * 0.6))
 	blob_tex = ImageTexture.create_from_image(img)
+	shrink = Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(1.0, 0.0))
 
 
 func blob(parent: Node3D, size: float) -> Decal:
@@ -66,12 +71,12 @@ func tracer(a: Vector3, b: Vector3, big: bool) -> void:
 func flash(pos: Vector3, big: bool) -> void:
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.75, 0.4)
-	l.light_energy = 5.0 if big else 3.0
-	l.omni_range = 9.0 if big else 6.0
+	l.light_energy = 7.0 if big else 4.0
+	l.omni_range = 12.0 if big else 7.0
 	add_child(l)
 	l.global_position = pos
 	var s := SphereMesh.new()
-	s.radius = 0.18 if big else 0.1
+	s.radius = 0.32 if big else 0.16
 	s.height = s.radius * 2.0
 	s.radial_segments = 6
 	s.rings = 3
@@ -221,6 +226,8 @@ func explosion(pos: Vector3, radius: float) -> void:
 	burst(pos + Vector3.UP * 0.5, Color(1.0, 0.9, 0.4), 25, 30.0, 0.18, 0.5)
 	burst(pos + Vector3.UP * 0.5, Color(0.25, 0.25, 0.28), 20, 9.0, 0.5, 1.4)
 	shockwave(pos, radius * 1.2)
+	debris(pos, 7, Color(0.45, 0.2, 0.15), 14.0)
+	smoke(pos + Vector3.UP, 14, 1.0)
 
 
 func orb_mesh() -> MeshInstance3D:
@@ -230,3 +237,150 @@ func orb_mesh() -> MeshInstance3D:
 	s.radial_segments = 8
 	s.rings = 4
 	return _glow_mesh(s, Color(0.4, 1.0, 0.3), 3.0)
+
+
+func _particles(mesh_size: Vector3, c: Color, amount: int, life: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var m := BoxMesh.new()
+	m.size = mesh_size
+	p.mesh = m
+	p.material_override = spark_mat
+	p.amount = amount
+	p.lifetime = life
+	p.color = c
+	p.scale_amount_curve = shrink
+	p.local_coords = false
+	return p
+
+
+func trail(parent: Node3D, c: Color) -> CPUParticles3D:
+	var p := _particles(Vector3.ONE * 0.22, c, 40, 0.45)
+	p.position = Vector3.UP
+	p.gravity = Vector3.ZERO
+	p.spread = 180.0
+	p.initial_velocity_min = 0.0
+	p.initial_velocity_max = 1.5
+	parent.add_child(p)
+	p.emitting = true
+	return p
+
+
+func smoke(pos: Vector3, amount: int, size: float) -> void:
+	var p := _particles(Vector3.ONE * size, Color(0.3, 0.3, 0.33), amount, 1.8)
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.gravity = Vector3(0, 2.5, 0)
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 5.0
+	p.damping_min = 2.0
+	p.damping_max = 3.0
+	p.angular_velocity_min = -90.0
+	p.angular_velocity_max = 90.0
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.4
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = size
+	add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	get_tree().create_timer(2.2, false).timeout.connect(p.queue_free)
+
+
+func debris(pos: Vector3, n: int, c: Color, speed: float) -> void:
+	var pieces := []
+	for i in n:
+		var m := BoxMesh.new()
+		m.size = Vector3(randf_range(0.2, 0.6), randf_range(0.2, 0.5), randf_range(0.2, 0.6))
+		pieces.append({"mesh": m, "xf": Transform3D(Basis.IDENTITY, pos + Vector3(randf_range(-0.5, 0.5), randf_range(0.2, 1.0), randf_range(-0.5, 0.5))), "tint": c.darkened(randf() * 0.4)})
+	gib(pieces, Vector3.UP * speed)
+
+
+func dust(pos: Vector3, radius: float) -> void:
+	var t := TorusMesh.new()
+	t.inner_radius = 0.85
+	t.outer_radius = 1.0
+	t.rings = 20
+	t.ring_segments = 4
+	var mi := _glow_mesh(t, Color(0.9, 0.9, 0.92), 0.6)
+	mi.global_position = pos + Vector3.UP * 0.15
+	mi.scale = Vector3(0.4, 1.0, 0.4)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(radius, 0.4, radius), 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "scale", Vector3(radius * 1.1, 0.0, radius * 1.1), 0.12)
+	tw.tween_callback(mi.queue_free)
+	var p := _particles(Vector3.ONE * 0.35, Color(0.8, 0.8, 0.82), int(8 + radius * 4.0), 0.6)
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.direction = Vector3.UP
+	p.spread = 85.0
+	p.flatness = 0.8
+	p.gravity = Vector3(0, -4.0, 0)
+	p.initial_velocity_min = radius * 2.0
+	p.initial_velocity_max = radius * 4.0
+	p.damping_min = 6.0
+	p.damping_max = 9.0
+	add_child(p)
+	p.global_position = pos + Vector3.UP * 0.2
+	p.emitting = true
+	get_tree().create_timer(1.0, false).timeout.connect(p.queue_free)
+
+
+func lightning(pos: Vector3, c: Color) -> void:
+	var root := Node3D.new()
+	add_child(root)
+	var top := pos + Vector3(randf_range(-6, 6), 70.0, randf_range(-6, 6))
+	var prev := top
+	for i in 7:
+		var t := float(i + 1) / 7.0
+		var p := top.lerp(pos, t)
+		if i < 6:
+			p += Vector3(randf_range(-2.5, 2.5), 0.0, randf_range(-2.5, 2.5))
+		var d := p - prev
+		var m := BoxMesh.new()
+		m.size = Vector3(0.35, 0.35, d.length() + 0.3)
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.material_override = Look.flat()
+		mi.layers = 2
+		root.add_child(mi)
+		Look.paint(mi, c.lightened(0.5), 6.0)
+		mi.global_transform = Transform3D(_look_basis(d), (p + prev) * 0.5)
+		prev = p
+	var l := OmniLight3D.new()
+	l.light_color = c.lightened(0.4)
+	l.light_energy = 10.0
+	l.omni_range = 18.0
+	root.add_child(l)
+	l.global_position = pos + Vector3.UP * 2.0
+	var tw := root.create_tween()
+	tw.tween_callback(root.hide).set_delay(0.06)
+	tw.tween_callback(root.show).set_delay(0.04)
+	tw.tween_property(l, "light_energy", 0.0, 0.25)
+	tw.tween_callback(root.queue_free)
+	burst(pos + Vector3.UP * 0.5, c.lightened(0.3), 24, 14.0, 0.14, 0.5)
+	dust(pos, 4.0)
+
+
+func speed_fx(parent: Node3D) -> void:
+	streaks = _particles(Vector3(0.04, 0.04, 2.2), Color(1, 1, 1), 70, 0.35)
+	streaks.particle_flag_align_y = false
+	streaks.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	streaks.emission_box_extents = Vector3(14.0, 9.0, 14.0)
+	streaks.gravity = Vector3.ZERO
+	streaks.spread = 0.0
+	streaks.initial_velocity_min = 0.0
+	streaks.initial_velocity_max = 0.0
+	streaks.emitting = false
+	parent.add_child(streaks)
+
+
+func update_speed(vel: Vector3) -> void:
+	if streaks == null:
+		return
+	var spd := vel.length()
+	streaks.emitting = spd > 30.0
+	if spd > 1.0:
+		var dir := vel / spd
+		streaks.global_transform = Transform3D(_look_basis(dir), (streaks.get_parent() as Node3D).global_position + dir * 16.0 + Vector3.UP)

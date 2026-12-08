@@ -44,6 +44,9 @@ var bubble_t := 0.0
 var talk_t := 0.0
 var gloated := false
 var pad_cd := 0.0
+var wind := 0.0
+var wind_max := 0.4
+var trail: Node3D
 
 
 func setup(k: String, p: CharacterBody3D, h: Node3D) -> void:
@@ -152,17 +155,28 @@ func _physics_process(delta: float) -> void:
 	if player.dead or down_t > 0.0:
 		return
 	var reach := 1.3 * float(info.scale) + 0.5
-	if kind != "thrower" and to.length() < reach + 0.4 and punch_cd <= 0.0 and stun <= 0.0:
-		punch_cd = 0.9
-		avatar.punch = 1.0
-		var knock := 22.0 if kind == "big" else 9.0
-		player.hurt(info.dmg, dir * knock + Vector3.UP * (10.0 if kind == "big" else 4.0))
-		if randf() < 0.45:
-			say(Talk.pick("punch"))
+	if wind > 0.0:
+		wind -= delta
+		avatar.windup = 1.0
+		if wind <= 0.0:
+			avatar.windup = 0.0
+			avatar.punch = 1.0
+			if kind == "thrower":
+				horde.orb(global_position + Vector3.UP * 1.5, player)
+			elif to.length() < reach + 1.1:
+				var knock := 22.0 if kind == "big" else 9.0
+				player.hurt(info.dmg, dir * knock + Vector3.UP * (10.0 if kind == "big" else 4.0))
+				if randf() < 0.45:
+					say(Talk.pick("punch"))
+		return
+	if kind != "thrower" and to.length() < reach + 0.6 and punch_cd <= 0.0 and stun <= 0.0:
+		punch_cd = 1.0
+		wind_max = 0.55 if kind == "big" else 0.4
+		wind = wind_max
 	if kind == "thrower" and dist < 50.0 and shoot_cd <= 0.0 and stun <= 0.0:
 		shoot_cd = randf_range(1.8, 3.0)
-		avatar.punch = 1.0
-		horde.orb(global_position + Vector3.UP * 1.5, player)
+		wind_max = 0.35
+		wind = wind_max
 
 
 func _pads() -> void:
@@ -240,7 +254,12 @@ func fling(v: Vector3) -> void:
 		horde.yelled.emit(1.4 if kind == "hopper" else (0.7 if kind == "big" else 1.0))
 	flying = true
 	fly_t = 0.0
+	wind = 0.0
+	avatar.windup = 0.0
 	velocity = v
+	if trail == null:
+		trail = horde.fx.trail(self, Color(0.85, 0.1, 0.1) if dead else Color(1, 1, 1))
+	trail.emitting = true
 	floor_snap_length = 0.0
 	var s := clampf(v.length() * 0.35, 5.0, 22.0)
 	spin = Vector3(randf_range(-1, 1), randf_range(-0.5, 0.5), randf_range(-1, 1)).normalized() * s
@@ -251,7 +270,11 @@ func _process(delta: float) -> void:
 	if not flying:
 		avatar.rotation = avatar.rotation.lerp(Vector3.ZERO, 1.0 - exp(-(4.0 if down_t > 0.0 else 12.0) * delta))
 	flash = move_toward(flash, 0.0, delta * 7.0)
+	if wind > 0.0:
+		flash = maxf(flash, 0.35 + 0.35 * sin(Time.get_ticks_msec() * 0.05))
 	avatar.set_flash(flash)
+	if trail and not flying:
+		trail.emitting = false
 	avatar.animate(delta, {
 		"speed": Vector2(velocity.x, velocity.z).length(), "vy": velocity.y, "on_floor": is_on_floor(),
 		"sliding": false, "crouched": false, "dashing": false, "slamming": false,

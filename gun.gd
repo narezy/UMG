@@ -6,6 +6,7 @@ signal shot(alt: bool)
 signal hit(kill: bool, headshot: bool)
 signal kicked(connected: bool)
 signal hook_fired
+signal parried(what: String)
 
 const RATE := 0.105
 const RANGE := 400.0
@@ -167,6 +168,21 @@ func kick() -> void:
 	var fwd: Vector3 = -player.cam.global_basis.z
 	var center: Vector3 = player.global_position + Vector3.UP * 1.0
 	var any := false
+	var aim := _parry_aim(fwd)
+	for o: Dictionary in horde.orbs:
+		if o.get("parried", false):
+			continue
+		var mi: MeshInstance3D = o.mesh
+		var to: Vector3 = mi.global_position - center
+		if to.length() < 4.5 and (to.length() < 2.2 or to.normalized().dot(fwd) > 0.2):
+			o.vel = aim * 80.0
+			o.parried = true
+			o.life = 4.0
+			Look.paint(mi, Color(0.4, 0.95, 1.0), 4.0)
+			mi.scale = Vector3.ONE * 1.6
+			fx.burst(mi.global_position, Color(0.5, 1.0, 1.0), 24, 16.0, 0.12, 0.35)
+			any = true
+			parried.emit("brick")
 	for e in horde.alive.duplicate():
 		if e.dead:
 			continue
@@ -175,7 +191,12 @@ func kick() -> void:
 		var d := to.length()
 		if d < 3.4 + 0.5 * sc and (d < 1.6 or to.normalized().dot(fwd) > 0.35):
 			var v: Vector3 = fwd * KICK_POWER + Vector3.UP * 9.0 + player.velocity * 0.7
-			e.hit(1.0, v, false, "kick")
+			if e.wind > 0.0:
+				e.hit(3.0, aim * 52.0 + Vector3.UP * 10.0, false, "parry")
+				fx.burst(e.global_position + Vector3.UP * sc, Color(0.5, 1.0, 1.0), 30, 18.0, 0.14, 0.4)
+				parried.emit("punch")
+			else:
+				e.hit(1.0, v, false, "kick")
 			fx.burst(e.global_position + Vector3.UP * sc, Color(1.0, 1.0, 0.85), 14, 10.0, 0.12, 0.3)
 			any = true
 	var sphere := SphereShape3D.new()
@@ -192,6 +213,23 @@ func kick() -> void:
 	if any:
 		player.shake = maxf(player.shake, 0.2)
 	kicked.emit(any)
+
+
+func _parry_aim(fwd: Vector3) -> Vector3:
+	var best := fwd
+	var best_dot := 0.94
+	var eye: Vector3 = player.cam.global_position
+	for e in horde.alive:
+		if e.dead or e.flying:
+			continue
+		var to: Vector3 = e.global_position + Vector3.UP * float(e.info.scale) - eye
+		if to.length() > 90.0:
+			continue
+		var dt := to.normalized().dot(fwd)
+		if dt > best_dot:
+			best_dot = dt
+			best = to.normalized()
+	return best
 
 
 func _hook_fire() -> void:

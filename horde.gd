@@ -13,11 +13,16 @@ signal yelled(pitch: float)
 signal popped
 signal boomed
 signal style(text: String, points: int)
+signal float_text(pos: Vector3, text: String, color: Color, size: int)
+signal rank_up(n: int)
+signal spawned
 
 const MAX_ALIVE := 20
 const BREAK := 4.0
 const ORB_SPEED := 22.0
 const ORB_DMG := 10.0
+const RANKS := [1.0, 1.5, 2.25, 3.25, 4.5, 6.0, 7.5]
+const RANK_NAMES := ["", "nice", "cool", "sick", "insane", "unreal", "UNTITLED!!"]
 
 var player: CharacterBody3D
 var fx: Node3D
@@ -36,6 +41,7 @@ var orbs: Array = []
 var score := 0
 var combo := 1.0
 var combo_t := 0.0
+var rank_shown := 0
 var streak_n := 0
 var streak_t := 0.0
 var sep_t := 0.0
@@ -56,7 +62,11 @@ func _physics_process(delta: float) -> void:
 	alive = keep
 	combo_t -= delta
 	if combo_t <= 0.0:
-		combo = 1.0
+		combo = maxf(1.0, combo - delta * (0.5 + combo * 0.12))
+	var rk := rank()
+	if rk > rank_shown:
+		rank_up.emit(rk)
+	rank_shown = rk
 	streak_t -= delta
 	bowl_t -= delta
 	if bowl_t <= 0.0:
@@ -113,6 +123,19 @@ func _pick() -> String:
 	return "noob"
 
 
+func rank() -> int:
+	var n := 0
+	for i in RANKS.size():
+		if combo >= RANKS[i]:
+			n = i
+	return n
+
+
+func bump(x: float) -> void:
+	combo = minf(combo + x, 8.0)
+	combo_t = maxf(combo_t, 2.5)
+
+
 func can_talk() -> bool:
 	var n := 0
 	for e in alive:
@@ -145,6 +168,8 @@ func _bowl() -> void:
 				e.hit(1.0, v * 0.8 + Vector3.UP * 7.0, false, "bowled")
 				f.velocity = v * 0.75
 				style.emit("strike!", 150)
+				bump(0.3)
+				float_text.emit(e.global_position + Vector3.UP * 2.0, "STRIKE!", Color(1.0, 0.6, 1.0), 32)
 
 
 func _crush() -> void:
@@ -189,6 +214,8 @@ func home_run(e: Enemy, dist: float) -> void:
 		var pts := int(dist * 6.0)
 		score += pts
 		style.emit("home run! %dm" % roundi(dist), pts)
+		bump(0.5)
+		float_text.emit(e.global_position + Vector3.UP * 2.0, "HOME RUN", Color(0.5, 0.9, 1.0), 34)
 
 
 func explode(pos: Vector3, radius: float, power: float) -> void:
@@ -232,7 +259,8 @@ func _spawn() -> void:
 		e.global_position = (r.position as Vector3) + Vector3.UP * 0.1
 		e.rotation.y = atan2(-(player.global_position.x - p.x), -(player.global_position.z - p.z))
 		alive.append(e)
-		fx.pillar(e.global_position, (Enemy.KINDS[kind].shirt as Color).lightened(0.3))
+		fx.lightning(e.global_position, (Enemy.KINDS[kind].shirt as Color).lightened(0.2))
+		spawned.emit()
 		return
 
 
@@ -284,11 +312,11 @@ func _on_slam(power: float) -> void:
 func on_kill(e: Enemy, push: Vector3, headshot: bool, how: String) -> void:
 	streak_n = streak_n + 1 if streak_t > 0.0 else 1
 	streak_t = 1.6
-	combo = minf(combo + 0.25, 8.0)
+	combo = minf(combo + (0.6 if how == "parry" else 0.3), 8.0)
 	combo_t = 3.5
 	var spd: float = player.horizontal_speed()
 	var text: String = {"ram": "rammed", "slam": "slammed", "kick": "punted", "bowled": "bowled",
-		"crushed": "crushed", "boom": "blew up", "splat": "splatted"}.get(how, how)
+		"crushed": "crushed", "boom": "blew up", "splat": "splatted", "parry": "parried"}.get(how, how)
 	if how == "shot" or how == "shotgun":
 		text = "killed"
 		if headshot:
@@ -299,6 +327,8 @@ func on_kill(e: Enemy, push: Vector3, headshot: bool, how: String) -> void:
 	var pts := int(float(e.info.score) * (1.0 + spd / 25.0) * combo * (1.5 if headshot else 1.0))
 	score += pts
 	killed.emit(text, pts)
+	var col := Color(1.0, 0.85, 0.3) if not headshot else Color(1.0, 0.4, 0.3)
+	float_text.emit(e.global_position + Vector3.UP * (1.5 * float(e.info.scale) + 0.5), "+" + str(pts), col, 30 if pts < 1000 else 40)
 	if streak_n >= 2:
 		streak.emit(streak_n)
 	player.stamina = minf(player.STAMINA_MAX, player.stamina + 0.34)
@@ -325,6 +355,26 @@ func _orbs(delta: float) -> void:
 		var b: Vector3 = a + (o.vel as Vector3) * delta
 		o.life -= delta
 		var gone: bool = o.life <= 0.0
+		if o.get("parried", false):
+			var boom := gone
+			for e in alive:
+				if not e.dead and _seg_dist(a, b, e.global_position + Vector3.UP * float(e.info.scale)) < 1.3 * float(e.info.scale):
+					boom = true
+					b = e.global_position + Vector3.UP
+					break
+			if not boom:
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1 | 16))
+				if not hit.is_empty():
+					boom = true
+					b = hit.position
+			if boom:
+				mi.queue_free()
+				explode(b, 7.0, 1.2)
+			else:
+				mi.global_position = b
+				mi.rotate_x(delta * 30.0)
+				keep.append(o)
+			continue
 		if not gone and not player.dead and _seg_dist(a, b, center) < 0.85:
 			player.hurt(ORB_DMG, (o.vel as Vector3).normalized() * 6.0)
 			fx.burst(b, Color(0.85, 0.2, 0.15), 12, 7.0, 0.14, 0.4)

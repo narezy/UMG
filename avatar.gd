@@ -14,6 +14,8 @@ var look := 0.0
 var aim := 0.0
 var punch := 0.0
 var kick := 0.0
+var windup := 0.0
+var wind_cur := 0.0
 var style := ""
 var head_scale := 1.0
 var meshes: Array[MeshInstance3D] = []
@@ -177,6 +179,12 @@ func animate(delta: float, st: Dictionary) -> void:
 		tg.arm_r = (tg.arm_r as Vector3).lerp(Vector3(1.7, 0.0, 0.1), p)
 		tg.arm_l = (tg.arm_l as Vector3).lerp(Vector3(1.4, 0.0, -0.1), p * 0.6)
 		tg.torso += Vector3(-0.2 * p, -0.35 * p, 0.0)
+	wind_cur = lerpf(wind_cur, windup, 1.0 - exp(-14.0 * delta))
+	if wind_cur > 0.01:
+		tg.arm_r = (tg.arm_r as Vector3).lerp(Vector3(-0.9, 0.0, 0.7), wind_cur)
+		tg.arm_l = (tg.arm_l as Vector3).lerp(Vector3(0.9, 0.0, -0.3), wind_cur)
+		tg.torso += Vector3(0.1, 0.55, 0.0) * wind_cur
+		tg.body += Vector3(-0.12, 0.0, 0.0) * wind_cur
 	if kick > 0.0:
 		var p := sin(kick * PI)
 		tg.leg_r = (tg.leg_r as Vector3).lerp(Vector3(1.9, 0.0, 0.0), p)

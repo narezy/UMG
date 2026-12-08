@@ -31,8 +31,8 @@ void vertex() {
 		uv /= tile;
 	}
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	if (ps1_on > 0.5) {
-		vec2 g = ps1_res * 0.5;
+	if (ps1_on > 0.5 && POSITION.w > 0.5) {
+		vec2 g = ps1_res;
 		POSITION.xy = round(POSITION.xy / POSITION.w * g) / g * POSITION.w;
 	}
 	uv_p = uv;
@@ -40,7 +40,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 uv = mix(uv_p, uv_a.xy / uv_a.z, ps1_on * 0.7);
+	float far = smoothstep(25.0, 70.0, length(VERTEX));
+	vec2 uv = mix(uv_p, uv_a.xy / uv_a.z, ps1_on * 0.3 * far);
 	vec3 c = tint.rgb;
 	if (use_tex) {
 		c *= texture(tex, uv).rgb;

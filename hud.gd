@@ -58,6 +58,10 @@ var shown_score := 0.0
 var bubbles: Control
 var bubble_box: StyleBoxFlat
 var dot: ColorRect
+var rank_label: Label
+var rank_bar: ColorRect
+var floats: Array = []
+const RANK_COLORS := [Color.WHITE, Color(0.6, 1.0, 0.6), Color(0.45, 0.85, 1.0), Color(1.0, 0.85, 0.3), Color(1.0, 0.55, 0.2), Color(1.0, 0.3, 0.4), Color(1.0, 0.4, 1.0)]
 
 
 func _ready() -> void:
@@ -213,6 +217,17 @@ func _ready() -> void:
 	score_label = _label("0", 40)
 	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tr.add_child(score_label)
+	rank_label = _label("", 46)
+	rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rank_label.pivot_offset = Vector2(300, 30)
+	tr.add_child(rank_label)
+	var rb_bg := Control.new()
+	rb_bg.custom_minimum_size = Vector2(0, 10)
+	tr.add_child(rb_bg)
+	rank_bar = ColorRect.new()
+	rank_bar.size = Vector2(200, 6)
+	rank_bar.position = Vector2(102, 2)
+	rb_bg.add_child(rank_bar)
 	combo_label = _label("", 26, Color(1.0, 0.8, 0.3))
 	combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tr.add_child(combo_label)
@@ -343,6 +358,24 @@ func _process(delta: float) -> void:
 	dot.offset_right = ds
 	dot.offset_bottom = ds
 	dot.color = Color(0.45, 0.95, 1.0, 0.95) if big else Color(1, 1, 1, 0.85)
+	var rk: int = horde.rank()
+	rank_label.text = horde.RANK_NAMES[rk]
+	var rc: Color = RANK_COLORS[rk]
+	if rk >= 6:
+		rc = Color.from_hsv(fmod(Time.get_ticks_msec() * 0.0008, 1.0), 0.6, 1.0)
+	rank_label.add_theme_color_override("font_color", rc)
+	var jit := float(rk) * 0.8
+	rank_label.position.x = randf_range(-jit, jit) if rk >= 4 else 0.0
+	var lo: float = horde.RANKS[rk]
+	var hi: float = horde.RANKS[rk + 1] if rk + 1 < horde.RANKS.size() else 8.0
+	var frac := clampf((horde.combo - lo) / maxf(hi - lo, 0.01), 0.0, 1.0)
+	rank_bar.size.x = 200.0 * frac
+	rank_bar.position.x = 302.0 - rank_bar.size.x
+	rank_bar.color = rc
+	rank_bar.visible = rk > 0
+	for f in floats:
+		f.t += delta
+	floats = floats.filter(func(f: Dictionary) -> bool: return f.t < 1.1)
 	bubbles.queue_redraw()
 	hint_t += delta
 	if hint_t > 40.0:
@@ -356,6 +389,7 @@ func _draw_bubbles() -> void:
 		return
 	var k := bubbles.size / vs
 	var font := bubbles.get_theme_default_font()
+	_draw_floats(cam, k, font)
 	for e in horde.alive:
 		if not is_instance_valid(e) or e.dead:
 			continue
@@ -366,6 +400,12 @@ func _draw_bubbles() -> void:
 		if d > 80.0:
 			continue
 		var sp := cam.unproject_position(p) * k
+		if e.wind > 0.0:
+			var ex := font.get_string_size("!", HORIZONTAL_ALIGNMENT_LEFT, -1, 44)
+			var epos := sp + Vector2(-ex.x * 0.5, -24.0 - sin(Time.get_ticks_msec() * 0.04) * 4.0)
+			bubbles.draw_string_outline(font, epos, "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 44, 8, Color(0.1, 0.0, 0.0))
+			bubbles.draw_string(font, epos, "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 44, Color(1.0, 0.25, 0.15))
+			sp.y -= 40.0
 		if d < 30.0:
 			var nick: String = e.nick
 			var ns := font.get_string_size(nick, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
@@ -389,6 +429,46 @@ func _draw_bubbles() -> void:
 			bubbles.draw_string(font, rect.position + Vector2(pad.x, pad.y + font.get_ascent(fs)), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.08, 0.08, 0.1, a))
 
 
+func _draw_floats(cam: Camera3D, k: Vector2, font: Font) -> void:
+	for f in floats:
+		var t: float = f.t
+		var p: Vector3 = f.pos + Vector3.UP * t * 2.0
+		if cam.is_position_behind(p):
+			continue
+		var sp := cam.unproject_position(p) * k
+		var sz := int(float(f.size) * (1.0 + maxf(0.0, 0.15 - t) * 5.0))
+		var a := clampf((1.1 - t) / 0.35, 0.0, 1.0)
+		var text: String = f.text
+		var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz)
+		var pos := sp - Vector2(ts.x * 0.5, 0.0)
+		var c: Color = f.color
+		bubbles.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 7, Color(0.08, 0.05, 0.1, a))
+		bubbles.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(c.r, c.g, c.b, a))
+
+
+func add_float(pos: Vector3, text: String, c: Color, size: int) -> void:
+	floats.append({"pos": pos, "text": text, "color": c, "size": size, "t": 0.0})
+	if floats.size() > 24:
+		floats.pop_front()
+
+
+func rank_pop(n: int) -> void:
+	if n <= 0:
+		return
+	if rank_label.has_meta("tw"):
+		(rank_label.get_meta("tw") as Tween).kill()
+	rank_label.scale = Vector2.ONE * 1.8
+	var tw := rank_label.create_tween()
+	rank_label.set_meta("tw", tw)
+	tw.tween_property(rank_label, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func parry(what: String) -> void:
+	announce.text = "PARRY!" if what == "punch" else "RETURN TO SENDER!"
+	announce.add_theme_color_override("font_color", Color(0.5, 1.0, 1.0))
+	_punch(announce, 0.9)
+
+
 func _hit(kill: bool, head: bool) -> void:
 	marker_t = 0.18 if kill else 0.1
 	marker.add_theme_color_override("font_color", Color(1.0, 0.25, 0.2) if kill else (Color(1.0, 0.85, 0.3) if head else Color.WHITE))
@@ -396,6 +476,7 @@ func _hit(kill: bool, head: bool) -> void:
 
 func _streak(n: int) -> void:
 	announce.text = STREAKS[mini(n, STREAKS.size() - 1)]
+	announce.add_theme_color_override("font_color", Color(1.0, 0.45, 0.3))
 	_punch(announce, 1.6)
 
 

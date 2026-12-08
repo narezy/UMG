@@ -36,6 +36,13 @@ func _ready() -> void:
 	sounds.splat = _make(_mix(_noise(0.3, 0.55, 13.0, 0.8), _chirp(0.25, 320.0, 70.0, 14.0, 0.6)), -5.0)
 	sounds.blip = _make(_chirp(0.06, 1250.0, 1250.0, 40.0, 0.3), -20.0)
 	sounds.yell.max_polyphony = 3
+	sounds.parry = _make(_mix(_bell(1.1, 1500.0), _noise(0.25, 0.7, 14.0, 0.5)), 1.0)
+	sounds.thunder = _make(_mix(_noise(1.4, 0.07, 2.5, 0.9), _noise(0.15, 0.9, 25.0, 0.6)), -12.0)
+	sounds.crunch = _make(_mix(_noise(0.18, 0.85, 22.0, 0.8), _chirp(0.2, 95.0, 40.0, 14.0, 0.9)), -3.0)
+	sounds.ding = _make(_bell(0.4, 2400.0), -9.0)
+	sounds.rank = _make(_arp(), -7.0)
+	sounds.thunder.max_polyphony = 2
+	_buses()
 	wind = _make(_loop(2.0, 0.035), -60.0, true)
 	scrape = _make(_loop(1.0, 0.2), -60.0, true)
 	player.jumped.connect(_on_jump)
@@ -47,10 +54,17 @@ func _ready() -> void:
 	player.slam_landed.connect(func(_p: float) -> void: play("slam"))
 	player.wallrun_started.connect(play.bind("wall", -6.0, 0.8))
 	gun.shot.connect(func(alt: bool) -> void: play("shotgun" if alt else "shot"))
-	gun.hit.connect(func(kill: bool, _h: bool) -> void:
+	gun.hit.connect(func(kill: bool, h: bool) -> void:
+		if h:
+			play("ding")
 		if not kill:
 			play("hit"))
-	horde.killed.connect(func(_t: String, _p: int) -> void: play("kill"))
+	horde.killed.connect(func(_t: String, _p: int) -> void:
+		play("kill")
+		play("crunch"))
+	gun.parried.connect(func(_w: String) -> void: play("parry"))
+	horde.spawned.connect(play.bind("thunder"))
+	horde.rank_up.connect(func(n: int) -> void: play("rank", 0.0, 0.8 + n * 0.1))
 	horde.wave_started.connect(func(_n: int) -> void: play("horn"))
 	player.hurt_taken.connect(func(_a: float) -> void: play("hurt"))
 	player.died.connect(play.bind("die"))
@@ -143,6 +157,46 @@ func _noise(length: float, cutoff: float, decay: float, amp: float) -> PackedFlo
 		y += cutoff * (rng.randf_range(-1.0, 1.0) - y)
 		out[i] = y * exp(-t * decay) * minf(t / 0.003, 1.0)
 	return _normalize(out, amp)
+
+
+func _buses() -> void:
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = -0.5
+	limiter.pre_gain_db = 3.0
+	AudioServer.add_bus_effect(0, limiter)
+	var i := AudioServer.bus_count
+	AudioServer.add_bus(i)
+	AudioServer.set_bus_name(i, "verb")
+	AudioServer.set_bus_send(i, "Master")
+	var verb := AudioEffectReverb.new()
+	verb.room_size = 0.75
+	verb.damping = 0.4
+	verb.wet = 0.28
+	verb.dry = 1.0
+	AudioServer.add_bus_effect(i, verb)
+	for id: String in ["boom", "parry", "slam", "shotgun", "kill", "thunder", "horn", "die", "kick", "rank"]:
+		(sounds[id] as AudioStreamPlayer).bus = "verb"
+
+
+func _bell(length: float, f: float) -> PackedFloat32Array:
+	var n := int(length * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var parts := [[1.0, 1.0, 5.0], [2.76, 0.6, 7.0], [5.4, 0.4, 10.0], [8.93, 0.25, 14.0]]
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		for pt: Array in parts:
+			v += sin(TAU * f * float(pt[0]) * t) * float(pt[1]) * exp(-t * float(pt[2]))
+		out[i] = v * minf(t / 0.002, 1.0)
+	return _normalize(out, 0.7)
+
+
+func _arp() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for k: float in [0.0, 4.0, 7.0, 12.0]:
+		out.append_array(_chirp(0.07, 660.0 * pow(2.0, k / 12.0), 660.0 * pow(2.0, k / 12.0), 18.0, 0.5))
+	return out
 
 
 func _scream(length: float, f0: float, f1: float) -> PackedFloat32Array:
