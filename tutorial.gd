@@ -17,6 +17,14 @@ const STEPS := [
 	["done", "you're ready!", "go have fun", "go have fun"],
 ]
 
+const VR := {
+	"move": "left stick to move, right stick to turn", "jump": "A to jump", "slide": "hold X while running",
+	"hop": "press A right as the slide starts", "wallrun": "jump at the purple walls to the east at an angle",
+	"dash": "B to dash. three charges", "slam": "in the air press Y to slam", "hook": "point your left hand at a floating cube, hold left trigger",
+	"kick": "left grip to kick", "shoot": "right trigger to shoot. kill that noob", "coin": "click the right stick to toss a coin, then shoot it",
+	"parry": "when a dude shows a red ! press left grip right then", "brick": "kick a flying brick back at the green dude (left grip)", "done": "go have fun",
+}
+
 var main: Node
 var step := -1
 var start_pos := Vector3.ZERO
@@ -42,7 +50,8 @@ func stop() -> void:
 
 func _text() -> void:
 	var s: Array = STEPS[step]
-	main.hud.tutorial(s[1], s[3] if main.touch else s[2], step + 1, STEPS.size())
+	var text: String = VR[s[0]] if main.vr_on else (s[3] if main.touch else s[2])
+	main.hud.tutorial(s[1], text, step + 1, STEPS.size())
 
 
 func _next() -> void:

@@ -18,6 +18,7 @@ void fragment() {
 }
 """
 const HINT := "wasd move  ·  space jump  ·  ctrl slide  ·  shift dash  ·  q slam  ·  lmb shoot  ·  rmb shotgun  ·  e hook (hold)  ·  f kick  ·  g toss coin, shoot it  ·  v camera  ·  esc menu"
+const VR_HINT := "A jump  ·  B dash  ·  X slide (hold)  ·  Y slam  ·  R trigger shoot  ·  R grip shotgun  ·  L trigger hook  ·  L grip kick  ·  R stick click coin  ·  R stick turn"
 const UMOD_HINT := "tab umod menu  ·  1 gun  ·  2 gravity gun (rmb grab/drop, lmb throw/punt)  ·  e hook  ·  f kick  ·  v camera  ·  esc menu"
 const VIGNETTE := """shader_type canvas_item;
 uniform float amount = 0.0;
@@ -512,7 +513,7 @@ func _process(delta: float) -> void:
 	floats = floats.filter(func(f: Dictionary) -> bool: return f.t < 1.1)
 	bubbles.queue_redraw()
 	hint.visible = not main.touch and main.mode != "tutorial"
-	hint.text = UMOD_HINT if main.mode == "umod" else HINT
+	hint.text = VR_HINT if main.vr_on else (UMOD_HINT if main.mode == "umod" else HINT)
 	hint_t += delta
 	if hint_t > 40.0 and main.mode != "umod":
 		hint.modulate.a = maxf(hint.modulate.a - delta * 0.5, 0.0)

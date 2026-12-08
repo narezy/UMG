@@ -45,6 +45,7 @@ func setup() -> void:
 	cam.current = true
 	p.cam = cam
 	var gun: Node3D = main.gun
+	gun.touch_mode = true
 	gun.aim_node = right
 	gun.hook_node = left
 	gun.vm.reparent(right, false)

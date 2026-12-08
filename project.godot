@@ -51,5 +51,7 @@ ps1_res={
 
 [xr]
 
+openxr/reference_space=2
+
 shaders/enabled=true
 shaders/enabled.mobile=false
