@@ -48,3 +48,8 @@ ps1_res={
 "type": "vec2",
 "value": Vector2(426, 240)
 }
+
+[xr]
+
+shaders/enabled=true
+shaders/enabled.mobile=false

@@ -32,27 +32,31 @@ func _ready() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(shade)
 	var col := VBoxContainer.new()
-	col.anchor_top = 0.5
-	col.anchor_bottom = 0.5
+	col.anchor_top = 0.0
+	col.anchor_bottom = 1.0
 	col.offset_left = 70.0
 	col.offset_right = 520.0
-	col.offset_top = -270.0
-	col.offset_bottom = 270.0
+	col.offset_top = 24.0
+	col.offset_bottom = -24.0
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 7)
 	root.add_child(col)
-	col.add_child(_label("untitled", 84, Color.WHITE))
-	var l2 := _label("momentum game", 46, Color(1.0, 0.85, 0.3))
+	col.add_child(_label("untitled", 66, Color.WHITE))
+	var l2 := _label("momentum game", 36, Color(1.0, 0.85, 0.3))
 	col.add_child(l2)
 	col.add_child(_label("v0.3", 16, Color(1, 1, 1, 0.5)))
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 18)
+	gap.custom_minimum_size = Vector2(0, 10)
 	col.add_child(gap)
 	first = _button(col, "evil dudes", func() -> void: main.start("evil"), Color(1.0, 0.45, 0.35))
 	_button(col, "tutorial", func() -> void: main.start("tutorial"), Color(0.5, 0.9, 1.0))
 	_button(col, "umod", func() -> void: main.start("umod"), Color(0.6, 1.0, 0.55))
 	ach_btn = _button(col, "achievements", _show_ach, Color(1.0, 0.85, 0.3))
 	_button(col, "settings", func() -> void: main.menu.open(), Color(1, 1, 1))
+	if not OS.has_feature("mobile") and not OS.has_feature("editor") and not main.vr_on:
+		_button(col, "play in vr", func() -> void:
+			OS.create_process(OS.get_executable_path(), ["--xr-mode", "on"])
+			main.quit(), Color(0.8, 0.6, 1.0))
 	_button(col, "quit", func() -> void: main.quit(), Color(1, 1, 1, 0.7))
 	_build_ach()
 
@@ -71,7 +75,7 @@ func _style(c: Color, radius: int) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = c
 	s.set_corner_radius_all(radius)
-	s.set_content_margin_all(10)
+	s.set_content_margin_all(7)
 	s.content_margin_left = 18
 	return s
 
@@ -82,7 +86,7 @@ func _button(parent: Control, text: String, cb: Callable, accent: Color) -> Butt
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.custom_minimum_size = Vector2(340, 0)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	b.add_theme_font_size_override("font_size", 30)
+	b.add_theme_font_size_override("font_size", 24)
 	b.add_theme_color_override("font_color", accent)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	b.add_theme_color_override("font_focus_color", Color.WHITE)

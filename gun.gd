@@ -51,6 +51,9 @@ var held: Object = null
 var held_dist := 5.0
 var held_prev_grav := 1.0
 var touch_mode := false
+var aim_node: Node3D
+var vm_base := VM_POS
+var hook_node: Node3D
 var cd := 0.0
 var alt_cd := 0.0
 var recoil := 0.0
@@ -179,8 +182,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(held) or player.dead or tool != "grav" or (held is RigidBody3D and held.get("gone")) or (held.get("dead")):
 		drop_held()
 		return
-	var cam: Camera3D = player.cam
-	var fwd := -cam.global_basis.z
+	var fwd := _fwd()
 	var o := _origin()
 	var want := o + fwd * held_dist
 	var ex := [player.get_rid()]
@@ -243,7 +245,7 @@ func _process(delta: float) -> void:
 		target += Vector3(-0.04, 0.03, 0.0)
 	sway = sway.lerp(target, 1.0 - exp(-10.0 * delta))
 	var active_vm := grav_vm if tool == "grav" else vm
-	active_vm.position = VM_POS + sway + Vector3(0.0, recoil * 0.015, recoil * 0.07)
+	active_vm.position = vm_base + sway + Vector3(0.0, recoil * 0.015, recoil * 0.07)
 	active_vm.rotation = Vector3(recoil * 0.22, 0.0, 0.0)
 	vm.visible = tool == "gun" and not player.third_person()
 	grav_vm.visible = tool == "grav" and not player.third_person()
@@ -259,7 +261,7 @@ func _grav_grab_or_drop() -> void:
 		grav_used.emit(false)
 		return
 	var o := _origin()
-	var fwd: Vector3 = -player.cam.global_basis.z
+	var fwd := _fwd()
 	var q := PhysicsRayQueryParameters3D.create(o, o + fwd * GRAV_RANGE, 2 | 16, [player.get_rid()])
 	var r := player.get_world_3d().direct_space_state.intersect_ray(q)
 	if r.is_empty():
@@ -291,7 +293,7 @@ func _grav_grab_or_drop() -> void:
 
 func _grav_punt() -> void:
 	cd = 0.32
-	var fwd: Vector3 = -player.cam.global_basis.z
+	var fwd := _fwd()
 	aim_t = 0.0
 	if held != null and is_instance_valid(held):
 		var obj := held
@@ -347,7 +349,21 @@ func _grav_punt() -> void:
 	grav_used.emit(true)
 
 
+func _fwd() -> Vector3:
+	if aim_node:
+		return -aim_node.global_basis.z
+	return -player.cam.global_basis.z
+
+
+func _hook_ray() -> Array:
+	if hook_node:
+		return [hook_node.global_position, -hook_node.global_basis.z]
+	return [_origin(), -player.cam.global_basis.z]
+
+
 func _origin() -> Vector3:
+	if aim_node:
+		return aim_node.global_position
 	var cam: Camera3D = player.cam
 	var origin := cam.global_position
 	if player.third_person():
@@ -356,7 +372,7 @@ func _origin() -> Vector3:
 
 
 func _rope() -> void:
-	var from := muzzle()
+	var from := hook_node.global_position if hook_node else muzzle()
 	if player.hook_on:
 		fx.stretch(rope, from, player.hook_point)
 	elif rope_t > 0.0:
@@ -365,8 +381,9 @@ func _rope() -> void:
 		rope.visible = false
 	can_hook = false
 	if not player.hook_on:
-		var o := _origin()
-		var q := PhysicsRayQueryParameters3D.create(o, o - player.cam.global_basis.z * HOOK_RANGE, 1 | 2 | 16, [player.get_rid()])
+		var hr := _hook_ray()
+		var o: Vector3 = hr[0]
+		var q := PhysicsRayQueryParameters3D.create(o, o + (hr[1] as Vector3) * HOOK_RANGE, 1 | 2 | 16, [player.get_rid()])
 		can_hook = not player.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
@@ -467,8 +484,9 @@ func _parry_aim(fwd: Vector3, prefer: Object = null) -> Vector3:
 
 func _hook_fire() -> void:
 	hook_cd = HOOK_CD
-	var fwd: Vector3 = -player.cam.global_basis.z
-	var o := _origin()
+	var hr := _hook_ray()
+	var fwd: Vector3 = hr[1]
+	var o: Vector3 = hr[0]
 	var q := PhysicsRayQueryParameters3D.create(o, o + fwd * HOOK_RANGE, 1 | 2 | 16, [player.get_rid()])
 	var r := player.get_world_3d().direct_space_state.intersect_ray(q)
 	hook_fired.emit()
@@ -495,8 +513,8 @@ func _hook_fire() -> void:
 
 
 func fire(alt: bool) -> void:
-	var cam: Camera3D = player.cam
-	var fwd := -cam.global_basis.z
+	var ab: Basis = aim_node.global_basis if aim_node else player.cam.global_basis
+	var fwd := _fwd()
 	var origin := _origin()
 	var space := player.get_world_3d().direct_space_state
 	var coin: Dictionary = coins.find(origin, fwd, 150.0)
@@ -517,7 +535,7 @@ func fire(alt: bool) -> void:
 	var spread := ALT_SPREAD if alt else SPREAD
 	var hits := {}
 	for i in n:
-		var dir := (fwd + cam.global_basis.x * randfn(0.0, spread) + cam.global_basis.y * randfn(0.0, spread)).normalized()
+		var dir := (fwd + ab.x * randfn(0.0, spread) + ab.y * randfn(0.0, spread)).normalized()
 		var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * RANGE, 1 | 2 | 16, [player.get_rid()])
 		var r := space.intersect_ray(q)
 		var end := origin + dir * RANGE

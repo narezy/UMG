@@ -16,6 +16,7 @@ const Title := preload("res://title.gd")
 const Tutorial := preload("res://tutorial.gd")
 const Umod := preload("res://umod.gd")
 const Touch := preload("res://touch.gd")
+const Vr := preload("res://vr.gd")
 const POST := preload("res://post.gdshader")
 const SPAWN := Vector3(0.0, 0.5, 0.0)
 const CFG_PATH := "user://settings.cfg"
@@ -51,6 +52,8 @@ var title: Title
 var tutorial: Tutorial
 var umod: Umod
 var touch: Touch
+var vr: Vr
+var vr_on := false
 var stop_until := 0
 var slow_until := 0
 var death_t := 0.0
@@ -67,6 +70,8 @@ var after_sil := false
 
 
 func _ready() -> void:
+	var xri := XRServer.find_interface("OpenXR")
+	vr_on = xri != null and xri.is_initialized()
 	_inputs()
 	_load()
 	view = SubViewport.new()
@@ -168,6 +173,12 @@ func _ready() -> void:
 	menu = Menu.new()
 	menu.main = self
 	add_child(menu)
+	if vr_on:
+		vr = Vr.new()
+		vr.main = self
+		add_child(vr)
+		vr.setup()
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	ach.unlocked.connect(func(_id: String, t: String, d: String) -> void:
 		hud.show_ach(t, d)
 		sfx.play("ach"))
@@ -360,7 +371,10 @@ func open_title() -> void:
 	if touch:
 		touch.reset()
 		touch.visible = false
-	title_cam.current = true
+	if vr_on:
+		vr.cam.current = true
+	else:
+		title_cam.current = true
 	title.open()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -394,7 +408,7 @@ func start(m: String) -> void:
 	if touch:
 		touch.reset()
 		touch.visible = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch or vr_on else Input.MOUSE_MODE_CAPTURED
 	if coins.bank >= 100:
 		ach.unlock("bank100")
 
@@ -482,7 +496,7 @@ func _process(delta: float) -> void:
 		ts = 0.05
 	Engine.time_scale = ts
 	_post(now)
-	if mode == "title":
+	if mode == "title" and not vr_on:
 		title_a += delta * 0.14
 		title_cam.global_position = Vector3(cos(title_a) * 58.0, 24.0 + sin(title_a * 2.0) * 4.0, sin(title_a) * 58.0)
 		title_cam.look_at(Vector3(0.0, 5.0, 0.0), Vector3.UP)
@@ -644,7 +658,7 @@ func _apply() -> void:
 	player.set_third_person(bool(settings.third))
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(settings.volume), 0.0001)))
 	music.volume = float(settings.music)
-	var ps1 := bool(settings.ps1)
+	var ps1 := bool(settings.ps1) and not vr_on
 	RenderingServer.global_shader_parameter_set("ps1_on", 1.0 if ps1 else 0.0)
 	(screen.material as ShaderMaterial).set_shader_parameter("enabled", ps1)
 	view.msaa_3d = Viewport.MSAA_DISABLED if ps1 else Viewport.MSAA_2X

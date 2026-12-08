@@ -99,6 +99,7 @@ var pad_sens := 1.0
 var base_fov := 95.0
 var input_enabled := true
 var god := false
+var vr := false
 var grav := 1.0
 var avatar: Avatar
 var hp := HP_MAX
@@ -846,6 +847,9 @@ func _ceiling_blocked() -> bool:
 
 
 func _update_camera(delta: float) -> void:
+	if vr:
+		avatar.visible = false
+		return
 	cam_dist = lerpf(cam_dist, cam_target, 1.0 - exp(-10.0 * delta))
 	if cam_dist < 0.02:
 		cam_dist = 0.0
@@ -890,6 +894,11 @@ func _animate_avatar(delta: float) -> void:
 func _process(delta: float) -> void:
 	_update_camera(delta)
 	_animate_avatar(delta)
+	if vr:
+		turn_left = 0.0
+		fov_kick = 0.0
+		shake = maxf(shake - delta, 0.0)
+		return
 	if input_enabled:
 		var lv := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 		if lv != Vector2.ZERO:
