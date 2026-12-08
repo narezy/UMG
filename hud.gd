@@ -17,7 +17,7 @@ void fragment() {
 	COLOR = vec4(1.0, 1.0, 1.0, on * fade * amount * 0.32);
 }
 """
-const HINT := "wasd move  ·  space jump  ·  ctrl slide  ·  shift dash  ·  q slam  ·  lmb shoot  ·  rmb shotgun  ·  e hook (hold)  ·  f kick  ·  v camera  ·  esc menu"
+const HINT := "wasd move  ·  space jump  ·  ctrl slide  ·  shift dash  ·  q slam  ·  lmb shoot  ·  rmb shotgun  ·  e hook (hold)  ·  f kick  ·  g toss coin, shoot it  ·  v camera  ·  esc menu"
 const VIGNETTE := """shader_type canvas_item;
 uniform float amount = 0.0;
 void fragment() {
@@ -59,6 +59,7 @@ var bubbles: Control
 var bubble_box: StyleBoxFlat
 var dot: ColorRect
 var rank_label: Label
+var coin_label: Label
 var rank_bar: ColorRect
 var floats: Array = []
 const RANK_COLORS := [Color.WHITE, Color(0.6, 1.0, 0.6), Color(0.45, 0.85, 1.0), Color(1.0, 0.85, 0.3), Color(1.0, 0.55, 0.2), Color(1.0, 0.3, 0.4), Color(1.0, 0.4, 1.0)]
@@ -204,6 +205,21 @@ func _ready() -> void:
 	hpbg.add_child(hp_fill)
 	hp_label = _label("100", 28)
 	hpbox.add_child(hp_label)
+	var coin_icon := Panel.new()
+	var cs := StyleBoxFlat.new()
+	cs.bg_color = Color(1.0, 0.8, 0.2)
+	cs.set_corner_radius_all(11)
+	cs.border_color = Color(0.6, 0.4, 0.05)
+	cs.set_border_width_all(3)
+	coin_icon.add_theme_stylebox_override("panel", cs)
+	coin_icon.size = Vector2(22, 22)
+	coin_icon.position = Vector2(2, -30)
+	coin_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hpbox.add_child(coin_icon)
+	coin_label = _label(str(main.coins.bank), 26, Color(1.0, 0.85, 0.3))
+	coin_label.position = Vector2(32, -40)
+	coin_label.pivot_offset = Vector2(10, 18)
+	hpbox.add_child(coin_label)
 
 	var tr := VBoxContainer.new()
 	tr.anchor_left = 1.0
@@ -450,6 +466,16 @@ func add_float(pos: Vector3, text: String, c: Color, size: int) -> void:
 	floats.append({"pos": pos, "text": text, "color": c, "size": size, "t": 0.0})
 	if floats.size() > 24:
 		floats.pop_front()
+
+
+func coin(n: int) -> void:
+	coin_label.text = str(n)
+	if coin_label.has_meta("tw"):
+		(coin_label.get_meta("tw") as Tween).kill()
+	coin_label.scale = Vector2.ONE * 1.4
+	var tw := coin_label.create_tween()
+	coin_label.set_meta("tw", tw)
+	tw.tween_property(coin_label, "scale", Vector2.ONE, 0.15)
 
 
 func rank_pop(n: int) -> void:

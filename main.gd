@@ -10,6 +10,7 @@ const Gun := preload("res://gun.gd")
 const Horde := preload("res://horde.gd")
 const Props := preload("res://props.gd")
 const Music := preload("res://music.gd")
+const Coins := preload("res://coins.gd")
 const POST := preload("res://post.gdshader")
 const SPAWN := Vector3(0.0, 0.5, 0.0)
 const CFG_PATH := "user://settings.cfg"
@@ -38,10 +39,15 @@ var stop_until := 0
 var slow_until := 0
 var death_t := 0.0
 var music: Music
+var coins: Coins
+var bank := 0
 var flash_c := Color(0, 0, 0, 0)
 var aberr := 0.0
 var impact_until := 0
 var last_ms := 0
+var sil_until := 0
+var sil_on := false
+var after_sil := false
 
 
 func _ready() -> void:
@@ -89,11 +95,22 @@ func _ready() -> void:
 	horde.props = props
 	view.add_child(props)
 	props.build()
+	coins = Coins.new()
+	coins.player = player
+	coins.fx = fx
+	coins.horde = horde
+	coins.props = props
+	coins.bank = bank
+	view.add_child(coins)
+	coins.build(world.coin_spots)
+	gun.coins = coins
+	horde.coins = coins
 	respawn()
 	sfx = Sfx.new()
 	sfx.player = player
 	sfx.gun = gun
 	sfx.horde = horde
+	sfx.coins = coins
 	add_child(sfx)
 	music = Music.new()
 	music.horde = horde
@@ -125,6 +142,10 @@ func _ready() -> void:
 	horde.rank_up.connect(func(n: int) -> void: hud.rank_pop(n))
 	horde.float_text.connect(func(p: Vector3, t: String, c: Color, sz: int) -> void: hud.add_float(p, t, c, sz))
 	player.trick.connect(func(_t: String, _g: float) -> void: horde.bump(0.12))
+	coins.ricochet.connect(_on_ricochet)
+	coins.picked.connect(func(n: int) -> void: hud.coin(n))
+	coins.tossed.connect(func() -> void: hud.coin(coins.bank))
+	coins.empty.connect(func() -> void: hud.popup("no coins!", 0.0, Color(1.0, 0.8, 0.2)))
 	player.hurt_taken.connect(func(_a: float) -> void:
 		aberr = maxf(aberr, 0.7)
 		screen_flash(Color(1.0, 0.1, 0.05), 0.22))
@@ -166,6 +187,7 @@ func _inputs() -> void:
 	_act("alt", [], [JOY_BUTTON_RIGHT_SHOULDER], [], [MOUSE_BUTTON_RIGHT])
 	_act("hook", [KEY_E], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], [MOUSE_BUTTON_XBUTTON1])
 	_act("kick", [KEY_F], [JOY_BUTTON_RIGHT_STICK], [], [MOUSE_BUTTON_XBUTTON2])
+	_act("coin", [KEY_G], [JOY_BUTTON_DPAD_UP], [], [MOUSE_BUTTON_MIDDLE])
 	_act("view", [KEY_V], [JOY_BUTTON_Y], [])
 	_act("reset", [KEY_R], [JOY_BUTTON_BACK], [])
 	_act("pause", [KEY_ESCAPE], [JOY_BUTTON_START], [])
@@ -298,6 +320,7 @@ func _process(delta: float) -> void:
 			hud.hide_death()
 			horde.reset()
 			props.reset()
+			coins.reset()
 			respawn()
 
 
@@ -310,11 +333,11 @@ func impact(ms: int) -> void:
 
 
 func _on_parry(what: String) -> void:
-	hitstop(180)
-	impact(60)
-	slowmo(450)
-	screen_flash(Color(0.85, 1.0, 1.0), 0.45)
-	aberr = 1.4
+	var now := Time.get_ticks_msec()
+	stop_until = now + 260
+	slow_until = now + 700
+	sil_until = now + 170
+	after_sil = true
 	player.hp = minf(player.HP_MAX, player.hp + 30.0)
 	player.stamina = player.STAMINA_MAX
 	player.shake = maxf(player.shake, 0.35)
@@ -323,9 +346,31 @@ func _on_parry(what: String) -> void:
 	hud.parry(what)
 
 
+func _on_ricochet(chain: int, pos: Vector3) -> void:
+	hitstop(90 + chain * 40)
+	screen_flash(Color(1.0, 0.85, 0.3), 0.18 + chain * 0.08)
+	aberr = maxf(aberr, 0.9 + chain * 0.3)
+	player.shake = maxf(player.shake, 0.15)
+	horde.bump(0.35 + chain * 0.25)
+	var t := "RICOCHET!" if chain == 0 else "RICOCHET x%d!!" % (chain + 1)
+	hud.add_float(pos, t, Color(1.0, 0.85, 0.3), 30 + chain * 6)
+
+
 func _post(now: int) -> void:
 	var dt := clampf((now - last_ms) / 1000.0, 0.0, 0.1)
 	last_ms = now
+	var sil := now < sil_until
+	if sil != sil_on:
+		sil_on = sil
+		RenderingServer.global_shader_parameter_set("ps1_sil", 1.0 if sil else 0.0)
+		env.background_mode = Environment.BG_COLOR if sil else Environment.BG_SKY
+		env.background_color = Color.BLACK
+		env.fog_enabled = not sil
+		if not sil and after_sil:
+			after_sil = false
+			screen_flash(Color(0.85, 1.0, 1.0), 0.55)
+			aberr = 1.6
+			impact(40)
 	flash_c.a = maxf(flash_c.a - dt * 3.5, 0.0)
 	aberr = maxf(aberr - dt * 2.5, 0.0)
 	var m := screen.material as ShaderMaterial
@@ -358,6 +403,7 @@ func _on_died() -> void:
 
 func respawn() -> void:
 	player.respawn(SPAWN, 0.0)
+	horde.clear_crumbs()
 
 
 func set_setting(key: String, value: Variant) -> void:
@@ -396,6 +442,7 @@ func _load() -> void:
 		settings[k] = cfg.get_value("settings", k, settings[k])
 	best = float(cfg.get_value("records", "best", 0.0))
 	best_score = int(cfg.get_value("records", "score", 0))
+	bank = int(cfg.get_value("records", "coins", 0))
 
 
 func save() -> void:
@@ -404,6 +451,7 @@ func save() -> void:
 		cfg.set_value("settings", k, settings[k])
 	cfg.set_value("records", "best", best)
 	cfg.set_value("records", "score", best_score)
+	cfg.set_value("records", "coins", coins.bank if coins else bank)
 	cfg.save(CFG_PATH)
 
 

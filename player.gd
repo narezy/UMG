@@ -175,6 +175,7 @@ func _ready() -> void:
 	cam.current = true
 	avatar = Avatar.new()
 	add_child(avatar)
+	avatar.set_hero(1.0)
 	avatar.visible = false
 	collision_layer = 4
 	collision_mask = 1 | 16
@@ -494,6 +495,11 @@ func _pads(pre: Vector3) -> bool:
 					trick.emit("mega bounce", 0.0)
 				velocity.y = 0.0
 				impulse.y += up
+				fov_kick = maxf(fov_kick, 6.0)
+			"lava":
+				velocity.y = 0.0
+				impulse.y += 15.0
+				hurt(power, Vector3.ZERO)
 				fov_kick = maxf(fov_kick, 6.0)
 			"boost":
 				var along := maxf(hv.dot(dir), RUN_SPEED)

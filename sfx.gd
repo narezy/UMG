@@ -5,6 +5,7 @@ const RATE := 22050
 var player: CharacterBody3D
 var gun: Node3D
 var horde: Node3D
+var coins: Node3D
 var sounds := {}
 var wind: AudioStreamPlayer
 var scrape: AudioStreamPlayer
@@ -42,6 +43,10 @@ func _ready() -> void:
 	sounds.ding = _make(_bell(0.4, 2400.0), -9.0)
 	sounds.rank = _make(_arp(), -7.0)
 	sounds.thunder.max_polyphony = 2
+	sounds.coin = _make(_mix(_square(0.07, 988.0, 0.0), _square(0.22, 1319.0, 0.07)), -16.0)
+	sounds.toss = _make(_mix(_bell(0.25, 3200.0), _chirp(0.08, 600.0, 1400.0, 20.0, 0.3)), -12.0)
+	sounds.rico = _make(_mix(_bell(0.6, 2100.0), _noise(0.12, 0.9, 30.0, 0.7)), -2.0)
+	sounds.coin.max_polyphony = 6
 	_buses()
 	wind = _make(_loop(2.0, 0.035), -60.0, true)
 	scrape = _make(_loop(1.0, 0.2), -60.0, true)
@@ -62,9 +67,15 @@ func _ready() -> void:
 	horde.killed.connect(func(_t: String, _p: int) -> void:
 		play("kill")
 		play("crunch"))
-	gun.parried.connect(func(_w: String) -> void: play("parry"))
+	gun.parried.connect(func(_w: String) -> void:
+		play("parry")
+		play("boom", -4.0, 0.55))
 	horde.spawned.connect(play.bind("thunder"))
 	horde.rank_up.connect(func(n: int) -> void: play("rank", 0.0, 0.8 + n * 0.1))
+	coins.picked.connect(func(_n: int) -> void: play("coin"))
+	coins.tossed.connect(play.bind("toss"))
+	coins.ricochet.connect(func(c: int, _p: Vector3) -> void: play("rico", 0.0, 1.0 + c * 0.15))
+	coins.empty.connect(play.bind("hit", 0.0, 0.5))
 	horde.wave_started.connect(func(_n: int) -> void: play("horn"))
 	player.hurt_taken.connect(func(_a: float) -> void: play("hurt"))
 	player.died.connect(play.bind("die"))
@@ -176,6 +187,17 @@ func _buses() -> void:
 	AudioServer.add_bus_effect(i, verb)
 	for id: String in ["boom", "parry", "slam", "shotgun", "kill", "thunder", "horn", "die", "kick", "rank"]:
 		(sounds[id] as AudioStreamPlayer).bus = "verb"
+
+
+func _square(length: float, f: float, delay: float) -> PackedFloat32Array:
+	var n := int((length + delay) * RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var d := int(delay * RATE)
+	for i in range(d, n):
+		var t := float(i - d) / RATE
+		out[i] = (0.5 if fmod(t * f, 1.0) < 0.5 else -0.5) * exp(-t * 9.0)
+	return out
 
 
 func _bell(length: float, f: float) -> PackedFloat32Array:

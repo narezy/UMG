@@ -129,6 +129,11 @@ static func rounded_box(size: Vector3, radius: float) -> ArrayMesh:
 	return m
 
 
+func set_hero(v: float) -> void:
+	for m in meshes:
+		m.set_instance_shader_parameter("hero", v)
+
+
 func set_flash(v: float) -> void:
 	if absf(v - _flash) < 0.02 and v > 0.0:
 		return

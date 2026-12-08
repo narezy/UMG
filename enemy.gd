@@ -47,6 +47,12 @@ var pad_cd := 0.0
 var wind := 0.0
 var wind_max := 0.4
 var trail: Node3D
+var think_t := 0.0
+var sees := true
+var crumb := -1
+var stuck_t := 0.0
+var lunge_cd := 0.0
+var hero_t := 0.0
 
 
 func setup(k: String, p: CharacterBody3D, h: Node3D) -> void:
@@ -120,12 +126,44 @@ func _physics_process(delta: float) -> void:
 		gloated = true
 		if randf() < 0.7:
 			say(Talk.pick("gloat"), 3.0)
+	lunge_cd -= delta
+	think_t -= delta
+	if think_t <= 0.0:
+		think_t = randf_range(0.18, 0.3)
+		_think()
 	var to := player.global_position - global_position
 	var flat := Vector3(to.x, 0.0, to.z)
 	var dist := flat.length()
 	var dir := flat / dist if dist > 0.01 else Vector3.ZERO
-	var want := dir * float(info.speed)
-	if kind == "thrower":
+	var goal: Vector3 = player.global_position
+	if not sees and crumb >= 0:
+		goal = horde.crumb(crumb)
+		if Vector2(goal.x - global_position.x, goal.z - global_position.z).length() < 2.5 and absf(goal.y - global_position.y) < 3.0:
+			crumb += 1
+			if crumb > horde.crumb_last():
+				crumb = -1
+			else:
+				goal = horde.crumb(crumb)
+	var gto := goal - global_position
+	var gflat := Vector3(gto.x, 0.0, gto.z)
+	var gdist := gflat.length()
+	var gdir := gflat / gdist if gdist > 0.01 else Vector3.ZERO
+	var spd := float(info.speed)
+	var want := gdir * spd
+	if is_on_wall():
+		var n := get_wall_normal()
+		n.y = 0.0
+		if n.length() > 0.1:
+			n = n.normalized()
+			var into := want.dot(n)
+			if into < 0.0:
+				want -= n * into
+			if want.length() < spd * 0.35:
+				want = n.cross(Vector3.UP) * spd * (1.0 if get_instance_id() % 2 == 0 else -1.0)
+		stuck_t += delta
+	else:
+		stuck_t = maxf(stuck_t - delta * 2.0, 0.0)
+	if kind == "thrower" and sees:
 		if dist < 16.0:
 			want = -dir * float(info.speed) * 0.7
 		elif dist < 30.0:
@@ -143,15 +181,24 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor() and stun <= 0.0 and down_t <= 0.0 and not player.dead:
 		if kind == "hopper":
 			velocity.y = randf_range(8.0, 12.0)
-		elif is_on_wall() or (to.y > 2.5 and dist < 10.0 and randf() < 0.03):
-			velocity.y = 13.0 if kind != "big" else 10.0
+			if sees and dist < 10.0 and lunge_cd <= 0.0:
+				lunge_cd = 1.5
+				velocity = dir * 18.0 + Vector3.UP * 9.0
+		elif gto.y > 2.2 and gdist < 8.0:
+			velocity.y = clampf(sqrt(2.0 * GRAVITY * (gto.y + 1.5)), 11.0, 29.0)
+		elif is_on_wall():
+			velocity.y = 20.0 if stuck_t > 0.7 else 13.0
+		elif kind == "speedy" and sees and dist > 6.0 and dist < 14.0 and lunge_cd <= 0.0:
+			lunge_cd = 2.5
+			velocity = dir * 26.0 + Vector3.UP * 7.0
 	velocity.y -= GRAVITY * delta
 	move_and_slide()
 	_pads()
 	if flying:
 		return
-	if dir != Vector3.ZERO and down_t <= 0.0:
-		rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-10.0 * delta))
+	var face := dir if sees else gdir
+	if face != Vector3.ZERO and down_t <= 0.0:
+		rotation.y = lerp_angle(rotation.y, atan2(-face.x, -face.z), 1.0 - exp(-10.0 * delta))
 	if player.dead or down_t > 0.0:
 		return
 	var reach := 1.3 * float(info.scale) + 0.5
@@ -179,6 +226,40 @@ func _physics_process(delta: float) -> void:
 		wind = wind_max
 
 
+func _think() -> void:
+	var eye := global_position + Vector3.UP * 1.4 * float(info.scale)
+	sees = horde.los(eye, player.global_position + Vector3.UP * 1.2)
+	if sees:
+		crumb = -1
+		return
+	var last: int = horde.crumb_last()
+	if last < horde.crumb_base:
+		crumb = -1
+		return
+	var lo := maxi(crumb + 1, horde.crumb_base) if crumb >= 0 else maxi(horde.crumb_base, last - 60)
+	var checks := 0
+	var i := last
+	while i >= lo and checks < 10:
+		if horde.los(eye, horde.crumb(i) + Vector3.UP * 0.8):
+			crumb = i
+			return
+		checks += 1
+		i -= 1 if checks < 4 else 3
+	if crumb >= 0 and crumb >= horde.crumb_base:
+		return
+	var best := INF
+	for k in range(horde.crumb_base, last + 1):
+		var d := global_position.distance_squared_to(horde.crumb(k))
+		if d < best:
+			best = d
+			crumb = k
+
+
+func set_hero(t: float) -> void:
+	hero_t = t
+	avatar.set_hero(1.0)
+
+
 func _pads() -> void:
 	if pad_cd > 0.0:
 		return
@@ -200,6 +281,8 @@ func _pads() -> void:
 				say(Talk.pick("bounce"), 1.5)
 			"boost":
 				velocity += dir * power * 1.5
+			"lava":
+				hit(2.0, Vector3(randf_range(-4, 4), 18.0, randf_range(-4, 4)), false, "lava")
 		return
 
 
@@ -269,6 +352,10 @@ func fling(v: Vector3) -> void:
 func _process(delta: float) -> void:
 	if not flying:
 		avatar.rotation = avatar.rotation.lerp(Vector3.ZERO, 1.0 - exp(-(4.0 if down_t > 0.0 else 12.0) * delta))
+	if hero_t > 0.0:
+		hero_t -= delta
+		if hero_t <= 0.0:
+			avatar.set_hero(0.0)
 	flash = move_toward(flash, 0.0, delta * 7.0)
 	if wind > 0.0:
 		flash = maxf(flash, 0.35 + 0.35 * sin(Time.get_ticks_msec() * 0.05))

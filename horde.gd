@@ -27,8 +27,12 @@ const RANK_NAMES := ["", "nice", "cool", "sick", "insane", "unreal", "UNTITLED!!
 var player: CharacterBody3D
 var fx: Node3D
 var props: Node3D
+var coins: Node3D
 var flyers: Array[Enemy] = []
 var bowl_t := 0.0
+var crumbs: Array[Vector3] = []
+var crumb_base := 0
+var crumb_t := 0.0
 var taunt_t := 3.0
 var enabled := true
 var wave := 0
@@ -68,6 +72,7 @@ func _physics_process(delta: float) -> void:
 		rank_up.emit(rk)
 	rank_shown = rk
 	streak_t -= delta
+	_crumbs(delta)
 	bowl_t -= delta
 	if bowl_t <= 0.0:
 		bowl_t = 1.0 / 60.0
@@ -121,6 +126,41 @@ func _pick() -> String:
 	if wave >= 2 and r < 0.6:
 		return "hopper"
 	return "noob"
+
+
+func _crumbs(delta: float) -> void:
+	crumb_t -= delta
+	if crumb_t > 0.0 or player.dead:
+		return
+	crumb_t = 0.2
+	if not (player.is_on_floor() or player.wallrunning):
+		return
+	var p: Vector3 = player.global_position
+	if crumbs.is_empty() or crumbs[-1].distance_to(p) > 3.0:
+		crumbs.append(p)
+		if crumbs.size() > 240:
+			crumbs.pop_front()
+			crumb_base += 1
+
+
+func crumb(i: int) -> Vector3:
+	if crumbs.is_empty():
+		return player.global_position
+	return crumbs[clampi(i - crumb_base, 0, crumbs.size() - 1)]
+
+
+func crumb_last() -> int:
+	return crumb_base + crumbs.size() - 1
+
+
+func clear_crumbs() -> void:
+	crumb_base += crumbs.size()
+	crumbs.clear()
+
+
+func los(a: Vector3, b: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 func rank() -> int:
@@ -316,7 +356,7 @@ func on_kill(e: Enemy, push: Vector3, headshot: bool, how: String) -> void:
 	combo_t = 3.5
 	var spd: float = player.horizontal_speed()
 	var text: String = {"ram": "rammed", "slam": "slammed", "kick": "punted", "bowled": "bowled",
-		"crushed": "crushed", "boom": "blew up", "splat": "splatted", "parry": "parried"}.get(how, how)
+		"crushed": "crushed", "boom": "blew up", "splat": "splatted", "parry": "parried", "lava": "melted", "ricochet": "ricocheted"}.get(how, how)
 	if how == "shot" or how == "shotgun":
 		text = "killed"
 		if headshot:
@@ -332,6 +372,9 @@ func on_kill(e: Enemy, push: Vector3, headshot: bool, how: String) -> void:
 	if streak_n >= 2:
 		streak.emit(streak_n)
 	player.stamina = minf(player.STAMINA_MAX, player.stamina + 0.34)
+	if coins:
+		var n := 1 + (1 if e.kind == "big" else 0) + (1 if how == "parry" or how == "ricochet" else 0)
+		coins.drop(e.global_position + Vector3.UP * float(e.info.scale), n)
 
 
 func orb(from: Vector3, target: CharacterBody3D) -> void:
@@ -409,6 +452,7 @@ func reset() -> void:
 		(o.mesh as MeshInstance3D).queue_free()
 	orbs.clear()
 	flyers.clear()
+	clear_crumbs()
 	wave = 0
 	fighting = false
 	to_spawn = 0

@@ -37,6 +37,10 @@ ps1_on={
 "type": "float",
 "value": 1.0
 }
+ps1_sil={
+"type": "float",
+"value": 0.0
+}
 ps1_res={
 "type": "vec2",
 "value": Vector2(426, 240)

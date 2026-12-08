@@ -32,6 +32,7 @@ var kick_cd := 0.0
 var kick_t := 9.0
 var hook_cd := 0.0
 var can_hook := false
+var coins: Node3D
 var vm: Node3D
 var vm_muzzle: Node3D
 var tp_muzzle: Node3D
@@ -72,6 +73,7 @@ static func _box(parent: Node3D, pos: Vector3, size: Vector3, c: Color, layer: i
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	Look.paint(mi, c, glow)
+	mi.set_instance_shader_parameter("hero", 1.0)
 
 
 func _ready() -> void:
@@ -109,6 +111,9 @@ func _process(delta: float) -> void:
 		fire(true)
 	if can and Input.is_action_just_pressed("kick") and kick_cd <= 0.0:
 		kick()
+	if can and Input.is_action_just_pressed("coin"):
+		coins.toss()
+		aim_t = 0.0
 	if can and Input.is_action_just_pressed("hook") and hook_cd <= 0.0:
 		_hook_fire()
 	if player.hook_on and (not can or not Input.is_action_pressed("hook")):
@@ -180,6 +185,7 @@ func kick() -> void:
 			o.life = 4.0
 			Look.paint(mi, Color(0.4, 0.95, 1.0), 4.0)
 			mi.scale = Vector3.ONE * 1.6
+			mi.set_instance_shader_parameter("hero", 1.0)
 			fx.burst(mi.global_position, Color(0.5, 1.0, 1.0), 24, 16.0, 0.12, 0.35)
 			any = true
 			parried.emit("brick")
@@ -192,6 +198,7 @@ func kick() -> void:
 		if d < 3.4 + 0.5 * sc and (d < 1.6 or to.normalized().dot(fwd) > 0.35):
 			var v: Vector3 = fwd * KICK_POWER + Vector3.UP * 9.0 + player.velocity * 0.7
 			if e.wind > 0.0:
+				e.set_hero(0.8)
 				e.hit(3.0, aim * 52.0 + Vector3.UP * 10.0, false, "parry")
 				fx.burst(e.global_position + Vector3.UP * sc, Color(0.5, 1.0, 1.0), 30, 18.0, 0.14, 0.4)
 				parried.emit("punch")
@@ -266,6 +273,19 @@ func fire(alt: bool) -> void:
 	var fwd := -cam.global_basis.z
 	var origin := _origin()
 	var space := player.get_world_3d().direct_space_state
+	var coin: Dictionary = coins.find(origin, fwd, 150.0)
+	if not coin.is_empty() and coins._clear(origin, coin.pos):
+		fx.tracer(muzzle(), coin.pos, true)
+		coins.shoot(coin, 3 if alt else 1)
+		fx.flash(muzzle(), alt)
+		aim_t = 0.0
+		recoil = 2.6 if alt else 1.0
+		if alt:
+			alt_cd = ALT_CD
+		else:
+			cd = RATE
+		shot.emit(alt)
+		return
 	var from := muzzle()
 	var n := PELLETS if alt else 1
 	var spread := ALT_SPREAD if alt else SPREAD

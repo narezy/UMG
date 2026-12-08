@@ -14,6 +14,11 @@ const PALETTE := [WHITE, STONE, BLUE, RED, YELLOW, GREEN, ORANGE, PURPLE]
 const PAD_JUMP := Color(0.35, 1.0, 0.45)
 const PAD_BOOST := Color(1.0, 0.6, 0.15)
 const PAD_BOUNCE := Color(0.3, 0.85, 1.0)
+const LAVA := Color(1.0, 0.18, 0.1)
+const TRUNK := Color(0.55, 0.36, 0.22)
+const LEAVES := Color(0.35, 0.78, 0.35)
+
+var coin_spots: Array[Vector3] = []
 
 
 func build() -> void:
@@ -26,6 +31,11 @@ func build() -> void:
 	_west()
 	_ring()
 	_landmarks()
+	_rooftops()
+	_islands()
+	_obby()
+	_trees()
+	_coins()
 
 
 func _add(mesh: Mesh, sh: Shape3D, xf: Transform3D, c: Color, parent: Node3D, glow := 0.0) -> StaticBody3D:
@@ -255,3 +265,130 @@ func _landmarks() -> void:
 		var a := TAU * i / 8.0 + PI / 8.0
 		var h := 80.0 + (i % 3) * 40.0
 		block(sin(a) * 620.0, cos(a) * 620.0, Vector3(30.0, h, 30.0), PALETTE[(i + 3) % PALETTE.size()], a)
+
+
+func coin(p: Vector3) -> void:
+	coin_spots.append(p)
+
+
+func coin_line(a: Vector3, b: Vector3, n: int) -> void:
+	for i in n:
+		coin(a.lerp(b, float(i) / maxf(n - 1, 1)))
+
+
+func coin_arc(a: Vector3, b: Vector3, h: float, n: int) -> void:
+	for i in n:
+		var t := float(i) / maxf(n - 1, 1)
+		coin(a.lerp(b, t) + Vector3.UP * h * 4.0 * t * (1.0 - t))
+
+
+func lava(center: Vector3, size: Vector3) -> void:
+	var b := box(center, size, LAVA, Vector3.ZERO, null, 1.4)
+	b.set_meta("pad", "lava")
+	b.set_meta("power", 15.0)
+	b.set_meta("dir", Vector3.ZERO)
+	b.set_meta("push", 0.0)
+
+
+func tree(x: float, z: float, s := 1.0) -> void:
+	block(x, z, Vector3(1.0, 5.0, 1.0) * s, TRUNK)
+	box(Vector3(x, 6.5 * s, z), Vector3(5.0, 4.0, 5.0) * s, LEAVES)
+
+
+func _rooftops() -> void:
+	for i in 6:
+		for j in 6:
+			var x := 50.0 + i * 30.0
+			var z := -55.0 - j * 30.0
+			var h := 8.0 + float((i + j) % 4) * 5.0 + float((i * j) % 3) * 2.0
+			var c: Color = PALETTE[(i * 3 + j) % PALETTE.size()]
+			block(x, z, Vector3(24.0, h, 18.0), c)
+			coin_line(Vector3(x - 8.0, h + 1.2, z), Vector3(x + 8.0, h + 1.2, z), 4)
+			if i < 5:
+				var h2 := 8.0 + float((i + 1 + j) % 4) * 5.0 + float(((i + 1) * j) % 3) * 2.0
+				coin_arc(Vector3(x + 12.0, h + 1.5, z), Vector3(x + 18.0, h2 + 1.5, z), 3.0, 3)
+			if (i + j) % 3 == 0:
+				pad(x + 15.0, z + 15.0, "jump", 32.0)
+			if (i * 7 + j) % 5 == 1:
+				pad(x, z, "boost", 10.0, Vector3(1, 0, 0), 0.0, h)
+	ramp(50.0, -34.0, 22.0, 8.0, 10.0, 0.0, ORANGE)
+	for j in 6:
+		coin_line(Vector3(65.0, 3.0, -55.0 - j * 30.0 - 15.0), Vector3(185.0, 3.0, -55.0 - j * 30.0 - 15.0), 6)
+
+
+func _islands() -> void:
+	pad(-38.0, 98.0, "jump", 28.0, Vector3(-0.7, 0.0, 0.7), 13.0)
+	for i in 12:
+		var p := Vector3(-50.0 - i * 14.0, 10.0 + i * 3.5, 110.0 + i * 14.0)
+		box(p, Vector3(10.0, 2.0, 10.0), GREEN if i % 2 == 0 else WHITE)
+		box(p + Vector3(0.0, -2.5, 0.0), Vector3(6.0, 3.0, 6.0), STONE)
+		coin(p + Vector3.UP * 2.2)
+		if i < 11:
+			var q := Vector3(-50.0 - (i + 1) * 14.0, 10.0 + (i + 1) * 3.5, 110.0 + (i + 1) * 14.0)
+			coin_arc(p + Vector3.UP * 2.5, q + Vector3.UP * 2.5, 4.0, 4)
+			if i % 3 == 1:
+				box((p + q) * 0.5 + Vector3.UP * 16.0, Vector3(2.5, 2.5, 2.5), YELLOW)
+	box(Vector3(-220.0, 49.0, 280.0), Vector3(20.0, 2.0, 20.0), STONE)
+	ramp(-130.0, 280.0, 160.0, 50.0, 16.0, PI * 0.5, YELLOW)
+	for i in 10:
+		var x := -200.0 + i * 15.0
+		coin(Vector3(x, 50.0 * (1.0 - (-210.0 - x) / -160.0) + 1.5, 280.0))
+
+
+func _obby() -> void:
+	var p := Vector3(95.0, 2.0, 55.0)
+	for i in 16:
+		var size := 6.0 - float(i % 4) * 1.2
+		var c: Color = PALETTE[(i + 1) % PALETTE.size()]
+		box(p, Vector3(size, 1.0, size), c)
+		coin(p + Vector3.UP * 1.6)
+		var nxt := p + Vector3(9.0 if i % 2 == 0 else 6.0, 1.6, 6.0 if i % 2 == 0 else 9.0)
+		if i % 3 == 2:
+			lava((p + nxt) * 0.5 + Vector3(0.0, -1.2, 0.0), Vector3(9.0, 0.6, 9.0))
+		p = nxt
+	box(p + Vector3(5.0, 0.0, 5.0), Vector3(14.0, 1.0, 14.0), YELLOW, Vector3.ZERO, null, 0.4)
+	pad(p.x + 5.0, p.z + 5.0, "bounce", 0.0, Vector3.ZERO, 0.0, p.y + 0.5)
+	for i in 5:
+		lava(Vector3(70.0 + i * 9.0, 0.3, 130.0), Vector3(6.0, 0.6, 6.0))
+
+
+func _trees() -> void:
+	for i in 36:
+		var a := TAU * i / 36.0 + 0.04
+		tree(sin(a) * 335.0, cos(a) * 335.0, 1.0 + float(i % 3) * 0.3)
+		tree(sin(a) * 385.0, cos(a) * 385.0, 1.2 + float(i % 2) * 0.4)
+	for i in 5:
+		for j in 4:
+			tree(150.0 + i * 28.0 + float(j % 2) * 14.0, 170.0 + j * 28.0, 1.0 + float((i + j) % 3) * 0.25)
+	for i in 6:
+		tree(-60.0 - i * 16.0, -100.0, 1.1)
+		tree(-150.0, 20.0 - i * 18.0, 1.3)
+
+
+func _coins() -> void:
+	for i in 14:
+		var z := -50.0 - i * 10.5
+		coin(Vector3(0.0, 36.0 * (1.0 - (-46.0 - z) / 150.0) + 1.3, z))
+	coin_arc(Vector3(0, 4, -240), Vector3(0, 4, -290), 18.0, 7)
+	coin_line(Vector3(0, 38, -36), Vector3(0, 38, -44), 3)
+	for i in 7:
+		var x := 44.0 + i * 22.0
+		var side := 4.0 if i % 2 == 0 else -4.0
+		coin_line(Vector3(x - 10.0, 5.0, side), Vector3(x + 10.0, 5.0, side), 4)
+		coin(Vector3(50.0 + i * 26.0, 24.0, 8.0 if i % 2 == 0 else -8.0))
+	coin_arc(Vector3(-18, 9, 100), Vector3(18, 9, 100), 0.0, 6)
+	for i in 3:
+		for j in 3:
+			coin(Vector3(48.0 + i * 9.0, 16.0, 91.0 + j * 9.0))
+	for i in 5:
+		coin(Vector3(0.0, 6.0, 150.0 + i * 26.0))
+	coin_line(Vector3(-40, 33, -60), Vector3(-40, 5, -60), 6)
+	for i in 8:
+		var a := TAU * i / 8.0 + PI / 8.0
+		coin(Vector3(sin(a) * 34.0, 27.0, cos(a) * 34.0))
+	for i in 32:
+		var a := TAU * i / 32.0
+		coin(Vector3(sin(a) * 360.0, 1.4, cos(a) * 360.0))
+	coin_line(Vector3(-62, 1.4, -30), Vector3(-95, 1.4, -30), 6)
+	for k in 6:
+		coin(Vector3(-60.0 - k * 9.0, 3.0 + k * 1.6, 75.0))
