@@ -69,9 +69,25 @@ var sil_on := false
 var after_sil := false
 
 
+static func xr_runtime() -> String:
+	var home := OS.get_environment("HOME")
+	for f: String in [home + "/.config/openxr/1/active_runtime.json", "/etc/xdg/openxr/1/active_runtime.json",
+			home + "/.local/share/flatpak/app/io.github.wivrn.wivrn/current/active/files/share/openxr/1/openxr_wivrn.json"]:
+		if FileAccess.file_exists(f):
+			return f
+	return ""
+
+
 func _ready() -> void:
 	var xri := XRServer.find_interface("OpenXR")
 	vr_on = xri != null and xri.is_initialized()
+	if not vr_on and "--xr-mode" in OS.get_cmdline_args() and not "retry" in OS.get_cmdline_user_args():
+		var rt := xr_runtime()
+		if rt != "" and OS.get_environment("XR_RUNTIME_JSON") != rt:
+			OS.set_environment("XR_RUNTIME_JSON", rt)
+			OS.create_process(OS.get_executable_path(), ["--xr-mode", "on", "--", "retry"])
+			get_tree().quit()
+			return
 	_inputs()
 	_load()
 	view = SubViewport.new()

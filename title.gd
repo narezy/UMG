@@ -56,12 +56,7 @@ func _ready() -> void:
 	if not OS.has_feature("mobile") and not OS.has_feature("editor") and not main.vr_on:
 		_button(col, "play in vr", func() -> void:
 			if OS.get_environment("XR_RUNTIME_JSON") == "":
-				var home := OS.get_environment("HOME")
-				for f: String in [home + "/.config/openxr/1/active_runtime.json", "/etc/xdg/openxr/1/active_runtime.json",
-						home + "/.local/share/flatpak/app/io.github.wivrn.wivrn/current/active/files/share/openxr/1/openxr_wivrn.json"]:
-					if FileAccess.file_exists(f):
-						OS.set_environment("XR_RUNTIME_JSON", f)
-						break
+				OS.set_environment("XR_RUNTIME_JSON", main.xr_runtime())
 			OS.create_process(OS.get_executable_path(), ["--xr-mode", "on"])
 			main.quit(), Color(0.8, 0.6, 1.0))
 	_button(col, "quit", func() -> void: main.quit(), Color(1, 1, 1, 0.7))
