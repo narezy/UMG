@@ -29,41 +29,86 @@ var coin_spots: Array[Vector3] = []
 var rings: Array[Dictionary] = []
 var player: CharacterBody3D
 var noise := FastNoiseLite.new()
+var plan: Array[Dictionary] = []
+var prop_spots: Array[Dictionary] = []
+var hs := PackedFloat32Array()
+var n := 0
+var half := 0.0
 
 
 func build() -> void:
 	noise.seed = 67
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.0032
-	noise.fractal_octaves = 3
-	noise.fractal_gain = 0.45
+	noise.frequency = 0.0026
+	noise.fractal_octaves = 2
+	noise.fractal_gain = 0.4
+	_plan()
 	_terrain()
 	box(Vector3(0.0, 0.2, 0.0), Vector3(12.0, 0.4, 12.0), STONE)
 	_hub()
 	_features()
 
 
-func ground(x: float, z: float) -> float:
+func _raw(x: float, z: float) -> float:
 	var r := Vector2(x, z).length()
-	var h := noise.get_noise_2d(x, z) * 38.0 + 8.0
-	h *= smoothstep(HUB, HUB + 110.0, r)
-	var rim := smoothstep(540.0, 780.0, r)
-	return h + rim * rim * 150.0
+	var h := noise.get_noise_2d(x, z) * 22.0 + 3.0
+	h *= smoothstep(HUB, HUB + 90.0, r)
+	var rim := smoothstep(560.0, 780.0, r)
+	return h + rim * rim * 130.0
 
 
-func slope(x: float, z: float) -> Vector2:
-	var e := 3.0
-	return Vector2(ground(x + e, z) - ground(x - e, z), ground(x, z + e) - ground(x, z - e)) / (2.0 * e)
+func ground(x: float, z: float) -> float:
+	var fx := clampf((x + half) / T_CELL, 0.0, n - 1.001)
+	var fz := clampf((z + half) / T_CELL, 0.0, n - 1.001)
+	var i := int(fx)
+	var j := int(fz)
+	var tx := fx - i
+	var tz := fz - j
+	var a := hs[j * n + i]
+	var b := hs[j * n + i + 1]
+	var c := hs[(j + 1) * n + i]
+	var d := hs[(j + 1) * n + i + 1]
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
+
+
+func _plan() -> void:
+	var kinds := ["launch", "gate", "junk", "skate", "tower", "slalom", "bounce", "domino", "boom", "bowl"]
+	var k := 0
+	for i in 8:
+		var a := TAU * i / 8.0
+		for ri in 5:
+			var r := 130.0 + ri * 90.0
+			plan.append({"pos": Vector2(sin(a), cos(a)) * r, "a": a, "kind": kinds[(i * 3 + ri * 7) % kinds.size()], "r": 30.0})
+	for i in 8:
+		var a := TAU * i / 8.0 + TAU / 16.0
+		for r: float in [205.0, 385.0]:
+			plan.append({"pos": Vector2(sin(a), cos(a)) * r, "a": a, "kind": kinds[k % kinds.size()], "r": 30.0})
+			k += 3
 
 
 func _terrain() -> void:
-	var n := int(T_SIZE / T_CELL) + 1
-	var half := T_SIZE * 0.5
-	var hs := PackedFloat32Array()
+	n = int(T_SIZE / T_CELL) + 1
+	half = T_SIZE * 0.5
 	hs.resize(n * n)
 	for j in n:
 		for i in n:
-			hs[j * n + i] = ground(-half + i * T_CELL, -half + j * T_CELL)
+			hs[j * n + i] = _raw(-half + i * T_CELL, -half + j * T_CELL)
+	for sp in plan:
+		var c: Vector2 = sp.pos
+		var h0 := _raw(c.x, c.y)
+		sp.y = h0
+		var rr: float = sp.r
+		var band := 22.0
+		var i0 := maxi(int((c.x - rr - band + half) / T_CELL), 0)
+		var i1 := mini(int((c.x + rr + band + half) / T_CELL) + 1, n - 1)
+		var j0 := maxi(int((c.y - rr - band + half) / T_CELL), 0)
+		var j1 := mini(int((c.y + rr + band + half) / T_CELL) + 1, n - 1)
+		for j in range(j0, j1 + 1):
+			for i in range(i0, i1 + 1):
+				var d := Vector2(-half + i * T_CELL, -half + j * T_CELL).distance_to(c)
+				var w := 1.0 - smoothstep(rr, rr + band, d)
+				if w > 0.0:
+					hs[j * n + i] = lerpf(hs[j * n + i], h0, w)
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
@@ -155,7 +200,7 @@ func block(x: float, z: float, size: Vector3, c: Color, yaw := 0.0, y := 0.0) ->
 	return box(Vector3(x, y + size.y * 0.5, z), size, c, Vector3(0.0, yaw, 0.0))
 
 
-func _prism(x: float, z: float, length: float, height: float, width: float, yaw: float, c: Color, apex: float) -> void:
+func _prism(x: float, z: float, length: float, height: float, width: float, yaw: float, c: Color, apex: float, y := 0.0) -> void:
 	var m := PrismMesh.new()
 	m.size = Vector3(length, height, width)
 	m.left_to_right = apex
@@ -174,7 +219,7 @@ func _prism(x: float, z: float, length: float, height: float, width: float, yaw:
 	var s := ConvexPolygonShape3D.new()
 	s.points = pts
 	var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.UP, -PI * 0.5)
-	_add(m, s, Transform3D(basis, Vector3(x, hh, z)), c, self)
+	_add(m, s, Transform3D(basis, Vector3(x, hh + y, z)), c, self)
 
 
 func ramp(x: float, z: float, length: float, height: float, width: float, yaw: float, c: Color) -> void:
@@ -198,9 +243,9 @@ func pillar(x: float, z: float, radius: float, height: float, c: Color, y := 0.0
 	return _add(m, s, Transform3D(Basis.IDENTITY, Vector3(x, y + height * 0.5, z)), c, self, glow)
 
 
-func kicker(x: float, z: float, radius: float, max_deg: float, width: float, yaw: float, c: Color) -> void:
+func kicker(x: float, z: float, radius: float, max_deg: float, width: float, yaw: float, c: Color, y := 0.0) -> void:
 	var root := Node3D.new()
-	root.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(x, 0.0, z))
+	root.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(x, y, z))
 	add_child(root)
 	var n := 10
 	var maxa := deg_to_rad(max_deg)
@@ -282,67 +327,170 @@ func _hub() -> void:
 	block(33.0, 5.0, Vector3(26.0, 8.0, 1.0), PURPLE)
 	block(33.0, -5.0, Vector3(26.0, 8.0, 1.0), PURPLE)
 	coin_line(Vector3(22, 4, 3.2), Vector3(44, 4, 3.2), 5)
-	for deg: float in [0.0, 60.0, 90.0, 120.0, 180.0, 240.0, 300.0]:
-		var a := deg_to_rad(deg)
+	for i in 8:
+		var a := TAU * i / 8.0
 		var d := Vector3(sin(a), 0.0, cos(a))
 		pad(d.x * 50.0, d.z * 50.0, "boost", 12.0, d)
-		kicker(d.x * 60.0, d.z * 60.0, 10.0, 34.0, 10.0, a + PI, RED if int(deg) % 120 == 0 else ORANGE)
-		coin_arc(d * 66.0 + Vector3.UP * 4.0, d * 105.0 + Vector3.UP * (ground(d.x * 105.0, d.z * 105.0) + 2.0), 10.0, 6)
+		kicker(d.x * 60.0, d.z * 60.0, 10.0, 34.0, 10.0, a + PI, RED if i % 2 == 0 else ORANGE)
 
 
 func _features() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 6767
-	var lows: Array[Vector3] = []
-	var step := 34.0
-	var x := -660.0
-	while x <= 660.0:
-		var z := -660.0
-		while z <= 660.0:
-			var px := x + rng.randf_range(-10.0, 10.0)
-			var pz := z + rng.randf_range(-10.0, 10.0)
-			var r := Vector2(px, pz).length()
-			if r > 150.0 and r < 640.0:
-				var g := slope(px, pz)
-				var gl := g.length()
-				if gl > 0.22 and gl < 0.75 and rings.size() < 52 and _far(Vector3(px, 0.0, pz), 80.0):
-					_ring(px, pz, Vector3(-g.x, 0.0, -g.y).normalized())
-				var h := ground(px, pz)
-				if h < ground(px + 30.0, pz) and h < ground(px - 30.0, pz) and h < ground(px, pz + 30.0) and h < ground(px, pz - 30.0):
-					lows.append(Vector3(px, h, pz))
-			z += step
-		x += step
-	var used: Array[Vector3] = []
-	for p in lows:
-		var ok := true
-		for u in used:
-			if Vector2(u.x - p.x, u.z - p.z).length() < 110.0:
-				ok = false
-				break
-		if not ok:
-			continue
-		used.append(p)
-		var cube := p + Vector3.UP * 28.0
-		box(cube, Vector3(3.5, 3.5, 3.5), PALETTE[used.size() % PALETTE.size()])
-		coin(cube + Vector3.UP * 3.0)
-		pad(p.x, p.z, "jump", 42.0, Vector3.ZERO, 0.0, p.y - 0.15)
-		coin_line(p + Vector3.UP * 8.0, p + Vector3.UP * 20.0, 3)
+	for sp in plan:
+		var c: Vector2 = sp.pos
+		var f := Vector3(sin(sp.a), 0.0, cos(sp.a))
+		_frame = {"o": Vector3(c.x, sp.y, c.y), "f": f, "r": f.cross(Vector3.UP), "yaw": float(sp.a) + PI}
+		call("_sp_" + String(sp.kind))
 	for i in 8:
-		var a := TAU * i / 8.0 + PI / 8.0
+		var a := TAU * i / 8.0
 		var d := Vector3(sin(a), 0.0, cos(a))
-		var r := 80.0
-		while r < 560.0:
+		for r: float in [175.0, 265.0, 355.0, 445.0]:
 			var q := d * r
-			coin(Vector3(q.x, ground(q.x, q.z) + 1.3, q.z))
-			r += 18.0
+			_ring(q.x, q.z, d)
+		var r2 := 72.0
+		while r2 < 540.0:
+			var near := false
+			for k in 5:
+				if absf(r2 - (130.0 + k * 90.0)) < 34.0:
+					near = true
+			for r3: float in [175.0, 265.0, 355.0, 445.0]:
+				if absf(r2 - r3) < 6.0:
+					near = true
+			if not near:
+				var q := d * r2
+				coin(Vector3(q.x, ground(q.x, q.z) + 1.3, q.z))
+			r2 += 12.0
 
 
-func _far(p: Vector3, dist: float) -> bool:
-	for rg in rings:
-		var c: Vector3 = rg.pos
-		if Vector2(c.x - p.x, c.z - p.z).length() < dist:
-			return false
-	return true
+var _frame := {}
+
+
+func L(u: float, v: float, h := 0.0) -> Vector3:
+	return (_frame.o as Vector3) + (_frame.r as Vector3) * u + (_frame.f as Vector3) * v + Vector3.UP * h
+
+
+func _blk(u: float, v: float, size: Vector3, c: Color, h := 0.0) -> void:
+	var p := L(u, v, h)
+	block(p.x, p.z, size, c, _frame.yaw, p.y)
+
+
+func _prop(kind: String, p: Vector3, yaw := 0.0) -> void:
+	prop_spots.append({"kind": kind, "pos": p, "yaw": yaw})
+
+
+func _sp_launch() -> void:
+	var p := L(0, -22)
+	pad(p.x, p.z, "boost", 12.0, _frame.f, 0.0, p.y)
+	p = L(0, -10)
+	kicker(p.x, p.z, 10.0, 38.0, 10.0, _frame.yaw, RED, p.y)
+	for u: float in [-4.0, 4.0]:
+		p = L(u, 20)
+		pad(p.x, p.z, "bounce", 0.0, Vector3.ZERO, 0.0, p.y)
+	coin_arc(L(0, -8, 4), L(0, 20, 3), 12.0, 7)
+	for u: float in [-8.0, 8.0]:
+		_prop("barrel", L(u, 4, 0.65))
+		_prop("barrel", L(u + 1.2, 4.5, 0.65))
+
+
+func _sp_gate() -> void:
+	_blk(-3.9, 0, Vector3(1.0, 9.0, 34.0), PURPLE)
+	_blk(3.9, 0, Vector3(1.0, 9.0, 34.0), PURPLE)
+	var p := L(0, -21)
+	pad(p.x, p.z, "boost", 12.0, _frame.f, 0.0, p.y)
+	coin_line(L(-2.4, -14, 4.5), L(-2.4, 14, 4.5), 5)
+	coin_line(L(2.4, -14, 4.5), L(2.4, 14, 4.5), 5)
+	for u: float in [-3.0, -1.0, 1.0, 3.0]:
+		_prop("crate", L(u * 1.0, 22, 0.8))
+	_prop("crate", L(-0.5, 22, 2.42))
+	_prop("crate", L(1.5, 22, 2.42))
+
+
+func _sp_junk() -> void:
+	for row in 5:
+		for i in 5 - row:
+			_prop("crate", L((i - (5 - row - 1) * 0.5) * 1.65, 0, 0.8 + row * 1.62))
+	for k in 4:
+		var a := TAU * k / 4.0
+		_prop("barrel", L(10.0 + cos(a) * 0.8, 6.0 + sin(a) * 0.8, 0.65))
+	_prop("ball", L(-10, 6, 1.3))
+	_prop("ball", L(-12, -6, 1.3))
+	coin_arc(L(-6, -10, 2), L(6, -10, 2), 9.0, 5)
+
+
+func _sp_skate() -> void:
+	var p := L(0, 13)
+	kicker(p.x, p.z, 8.0, 78.0, 20.0, _frame.yaw, BLUE, p.y)
+	p = L(0, -13)
+	kicker(p.x, p.z, 8.0, 78.0, 20.0, float(_frame.yaw) + PI, BLUE, p.y)
+	_blk(0, 0, Vector3(3.0, 1.0, 10.0), WHITE)
+	_prop("ball", L(-5, 0, 1.3))
+	_prop("ball", L(5, 0, 1.3))
+	coin_line(L(-7, -10, 9), L(-7, 10, 9), 4)
+	coin_line(L(7, -10, 9), L(7, 10, 9), 4)
+
+
+func _sp_tower() -> void:
+	var p := L(0, 0)
+	pillar(p.x, p.z, 3.0, 26.0, PALETTE[int(absf(p.x)) % PALETTE.size()], p.y)
+	box(L(0, 0, 36), Vector3(3.5, 3.5, 3.5), YELLOW)
+	p = L(0, -8)
+	pad(p.x, p.z, "jump", 34.0, _frame.f, 3.0, p.y)
+	for k in 8:
+		var a := TAU * k / 8.0
+		coin(L(cos(a) * 5.5, sin(a) * 5.5, 4.0 + k * 3.0))
+	coin(L(0, 0, 27.5))
+	for k in 3:
+		_prop("barrel", L(-6.0 + k * 1.2, 7, 0.65))
+
+
+func _sp_slalom() -> void:
+	for k in 5:
+		_blk(5.0 if k % 2 == 0 else -5.0, -20.0 + k * 10.0, Vector3(1.0, 8.0, 12.0), BLUE if k % 2 == 0 else WHITE)
+		coin(L(2.5 if k % 2 == 0 else -2.5, -20.0 + k * 10.0, 4.0))
+	box(L(0, -10, 22), Vector3(3.0, 3.0, 3.0), GREEN)
+	box(L(0, 12, 22), Vector3(3.0, 3.0, 3.0), GREEN)
+	_prop("ball", L(0, 24, 1.3))
+
+
+func _sp_bounce() -> void:
+	for i in 3:
+		for j in 3:
+			var p := L(-8.0 + i * 8.0, -8.0 + j * 8.0)
+			pad(p.x, p.z, "bounce", 0.0, Vector3.ZERO, 0.0, p.y)
+			coin(L(-8.0 + i * 8.0, -8.0 + j * 8.0, 14.0))
+	for k in 4:
+		_prop("ball", L(-12.0 + k * 8.0, 14, 1.3))
+
+
+func _sp_domino() -> void:
+	for k in 26:
+		var v := -20.0 + k * 1.6
+		var u := sin(v * 0.18) * 6.0
+		var du := cos(v * 0.18) * 6.0 * 0.18
+		var t := ((_frame.r as Vector3) * du + (_frame.f as Vector3)).normalized()
+		_prop("domino", L(u, v, 1.7), atan2(-t.z, t.x))
+	_prop("bigball", L(sin(-23.0 * 0.18) * 6.0, -25, 1.3))
+	coin_line(L(0, -20, 5), L(0, 20, 5), 5)
+
+
+func _sp_boom() -> void:
+	for k in 9:
+		_prop("barrel", L(-10.0 + k * 2.5, 0, 0.65))
+		_prop("barrel", L(-10.0 + k * 2.5, 0, 1.97))
+	for k in 6:
+		_prop("crate", L(-4.0 + k * 1.62, 6, 0.8))
+		_prop("crate", L(-4.0 + k * 1.62, 6, 2.42))
+	coin_arc(L(-10, -6, 2), L(10, -6, 2), 6.0, 5)
+
+
+func _sp_bowl() -> void:
+	_blk(0, 0, Vector3(7.0, 0.2, 40.0), WHITE)
+	_blk(-3.9, 0, Vector3(0.8, 1.0, 40.0), RED)
+	_blk(3.9, 0, Vector3(0.8, 1.0, 40.0), RED)
+	_prop("bigball", L(0, -16, 1.5))
+	for row in 4:
+		for j in row + 1:
+			_prop("pin", L((j - row * 0.5) * 1.5, 12.0 + row * 1.6, 1.2))
+	coin_line(L(0, -12, 2), L(0, 8, 2), 5)
 
 
 func _ring(x: float, z: float, dn: Vector3) -> void:
@@ -360,9 +508,6 @@ func _ring(x: float, z: float, dn: Vector3) -> void:
 	var side := dn.cross(Vector3.UP).normalized()
 	mi.global_transform = Transform3D(Basis(side, dn, side.cross(dn)), c)
 	rings.append({"pos": c, "n": dn, "mi": mi, "side": 0.0, "cd": 0.0})
-	for k in 5:
-		var p := c - dn * (14.0 + k * 9.0)
-		coin(Vector3(p.x, ground(p.x, p.z) + 1.3, p.z))
 
 
 func _physics_process(delta: float) -> void:

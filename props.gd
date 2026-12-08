@@ -12,6 +12,26 @@ var bodies: Array[Prop] = []
 var barrels: Array[Prop] = []
 
 
+func spawn(spots: Array[Dictionary]) -> void:
+	var k := 0
+	for sp in spots:
+		var p: Vector3 = sp.pos
+		match String(sp.kind):
+			"crate":
+				_crate(p)
+			"barrel":
+				_barrel(p - Vector3.UP * 0.65)
+			"ball":
+				_ball(p, 1.2, 1.5, BALLS[k % BALLS.size()], 0.8)
+			"bigball":
+				_ball(p, 1.4, 30.0, Color(0.2, 0.2, 0.26), 0.1)
+			"pin":
+				_pin(p - Vector3.UP * 1.2)
+			"domino":
+				_domino(p - Vector3.UP * 1.7, DOMINO[k % 2], float(sp.yaw))
+		k += 1
+
+
 func build() -> void:
 	_pyramid(Vector3(-40.0, 0.0, 20.0), 6)
 	for p: Vector3 in [Vector3(25, 0, 25), Vector3(-25, 0, 25), Vector3(25, 0, -25), Vector3(-25, 0, -25)]:

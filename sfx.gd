@@ -28,7 +28,7 @@ func _ready() -> void:
 	sounds.hurt = _make(_mix(_chirp(0.25, 160.0, 70.0, 12.0, 0.8), _noise(0.2, 0.3, 20.0, 0.4)), -4.0)
 	sounds.horn = _make(_mix(_mix(_noise(0.5, 0.5, 7.0, 0.6), _chirp(0.18, 180.0, 60.0, 18.0, 0.9)), _bell(0.5, 880.0)), -6.0)
 	sounds.die = _make(_mix(_noise(0.4, 0.4, 10.0, 0.9), _chirp(0.3, 140.0, 45.0, 12.0, 1.0)), -3.0)
-	sounds.yell = _make(_scream(0.55, 560.0, 470.0), -13.0)
+	sounds.yell = _make(_mix(_mix(_chirp(0.09, 950.0, 700.0, 35.0, 0.8), _noise(0.02, 0.9, 120.0, 0.5)), _sweep(0.35)), -8.0)
 	sounds.ring = _make(_mix(_chirp(0.25, 700.0, 1400.0, 9.0, 0.4), _bell(0.4, 1760.0)), -8.0)
 	sounds.boing = _make(_boing(0.45), -5.0)
 	sounds.kick = _make(_mix(_noise(0.14, 0.5, 30.0, 0.7), _chirp(0.14, 170.0, 55.0, 25.0, 0.9)), -2.0)

@@ -95,6 +95,7 @@ func _ready() -> void:
 	horde.props = props
 	view.add_child(props)
 	props.build()
+	props.spawn(world.prop_spots)
 	coins = Coins.new()
 	coins.player = player
 	coins.fx = fx
