@@ -20,6 +20,8 @@ var held := {}
 var trig_was := false
 var scroll_t := 0.0
 var was_menu := false
+var mirror: SubViewport
+var mirror_cam: Camera3D
 var hud_yaw := 0.0
 
 
@@ -98,6 +100,29 @@ func setup() -> void:
 	laser.material_override = lm
 	laser.visible = false
 	main.view.add_child(laser)
+	panel.layers = 1 << 19
+	laser.layers = 1 << 19
+	mirror = SubViewport.new()
+	mirror.size = Vector2i(1280, 720)
+	mirror.world_3d = main.view.find_world_3d()
+	mirror.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	mirror.process_mode = Node.PROCESS_MODE_ALWAYS
+	main.add_child(mirror)
+	mirror_cam = Camera3D.new()
+	mirror_cam.fov = 85.0
+	mirror_cam.near = 0.05
+	mirror_cam.far = 2500.0
+	mirror_cam.cull_mask = 0xFFFFF & ~(1 << 19)
+	mirror.add_child(mirror_cam)
+	mirror_cam.current = true
+	main.screen.texture = mirror.get_texture()
+	var overlay := TextureRect.new()
+	overlay.texture = ui.get_texture()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	overlay.stretch_mode = TextureRect.STRETCH_SCALE
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	main.screen.get_parent().add_child(overlay)
 
 
 func _menu() -> bool:
@@ -128,6 +153,9 @@ func _axis(action: String, v: float) -> void:
 
 
 func _process(delta: float) -> void:
+	var ct := cam.global_transform
+	var k := 1.0 - exp(-14.0 * delta)
+	mirror_cam.global_transform = Transform3D(mirror_cam.global_basis.slerp(ct.basis.orthonormalized(), k), ct.origin)
 	var menu := _menu()
 	var p: CharacterBody3D = main.player
 	var mv := left.get_vector2("primary") if not menu else Vector2.ZERO
