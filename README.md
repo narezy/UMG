@@ -5,12 +5,14 @@
 **A fast movement shooter on a Roblox-style baseplate.**
 Slide, wallrun, hook and punt evil noobs off a floating platform.
 
+[![download](https://img.shields.io/badge/download-0.1%20demo-2D6FD6?style=flat-square)](https://github.com/narezy/UMG/releases/tag/v0.1)
 [![channel](https://img.shields.io/badge/channel-umggame-52A8FF?style=flat-square)](https://t.me/umggame)
 [![engine](https://img.shields.io/badge/engine-Godot%204.7-52A8FF?style=flat-square)](https://godotengine.org)
-[![platforms](https://img.shields.io/badge/platforms-Linux%20·%20Android%20·%20VR-52A8FF?style=flat-square)](#building-it-yourself)
+[![platforms](https://img.shields.io/badge/platforms-Windows%20·%20Linux%20·%20Android%20·%20VR%20·%20PS4-52A8FF?style=flat-square)](#building-it-yourself)
 [![licence](https://img.shields.io/badge/licence-GPL--3.0-52A8FF?style=flat-square)](#licence)
 
-**[News on Telegram](https://t.me/umggame)**
+**[Download the 0.1 demo](https://github.com/narezy/UMG/releases/tag/v0.1)** ·
+[News on Telegram](https://t.me/umggame)
 
 </div>
 
@@ -69,8 +71,19 @@ and play with a gravity gun.
 <details>
 <summary><b>Phone and VR</b></summary>
 
-Android with touch controls you can rearrange, VR on PC through OpenXR (tested
-with WiVRn and a Pico 4), and a standalone build for the Pico itself.
+Windows and Linux, Android with touch controls you can rearrange, VR on PC
+through OpenXR (tested with WiVRn and a Pico 4), and a standalone build for the
+Pico itself.
+</details>
+
+<details>
+<summary><b>PS4 homebrew</b></summary>
+
+The [`ps4`](ps4) folder is a separate, experimental port for jailbroken PS4s
+with GoldHEN. It is not Godot: the movement, the platform, the noobs, the gun
+and the interface are written again in C with the OpenOrbis toolchain and drawn
+by a small software renderer. It has fewer features than the main game. See
+[ps4/README.md](ps4/README.md).
 </details>
 
 ## How it is built
@@ -87,6 +100,7 @@ Install Godot 4.7 with its export templates, then:
 
 ```sh
 ./build.sh          # Linux
+./build.sh windows  # Windows exe
 ./build.sh android  # phone apk
 ./build.sh pico     # standalone Pico apk
 ./build.sh all
@@ -95,6 +109,8 @@ Install Godot 4.7 with its export templates, then:
 The Android builds expect a keystore in `keys/` and the Android SDK set up in
 Godot's editor settings. VR on PC needs an OpenXR runtime; start the game with
 `--xr-mode on` or press "play in vr" in the main menu.
+
+The PS4 port builds on its own, see [ps4/README.md](ps4/README.md).
 
 ## Licence
 
