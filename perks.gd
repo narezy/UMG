@@ -212,27 +212,30 @@ func _card(e: Dictionary) -> Button:
 		c = UI.PINK
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(286, 392)
-	b.add_theme_stylebox_override("normal", UI.box(UI.PAPER, UI.INK, 5, 14, 9, 0.0))
-	b.add_theme_stylebox_override("hover", UI.box(UI.PAPER, c.darkened(0.25), 7, 14, 12, 0.0))
-	b.add_theme_stylebox_override("focus", UI.box(UI.PAPER, c.darkened(0.25), 7, 14, 12, 0.0))
-	b.add_theme_stylebox_override("pressed", UI.box(UI.PAPER.darkened(0.08), UI.INK, 5, 14, 3, 0.0))
-	b.add_theme_stylebox_override("disabled", UI.box(UI.PAPER.darkened(0.35), Color(UI.INK.r, UI.INK.g, UI.INK.b, 0.6), 5, 14, 0, 0.0))
+	b.add_theme_stylebox_override("normal", UI.box(UI.PAPER, Color(1, 1, 1), 8, 18, 8, 0.0))
+	b.add_theme_stylebox_override("hover", UI.box(UI.PAPER, Color(1, 1, 1), 8, 18, 18, 0.0))
+	b.add_theme_stylebox_override("focus", UI.box(UI.PAPER, Color(1, 1, 1), 8, 18, 18, 0.0))
+	b.add_theme_stylebox_override("pressed", UI.box(UI.PAPER.darkened(0.05), Color(1, 1, 1), 8, 18, 3, 0.0))
+	b.add_theme_stylebox_override("disabled", UI.box(UI.PAPER.darkened(0.3), Color(0.85, 0.85, 0.85), 8, 18, 0, 0.0))
 	b.resized.connect(func() -> void: b.pivot_offset = b.size * 0.5)
 	b.mouse_entered.connect(func() -> void: b.grab_focus())
 	b.focus_entered.connect(func() -> void: UI.wobble(b, 1.04, -1.5))
 	b.focus_exited.connect(func() -> void: UI.wobble(b, 1.0, 0.0))
 	var head := Panel.new()
-	head.add_theme_stylebox_override("panel", UI.box(c, UI.INK, 5, 14, 0, 0.0))
-	head.position = Vector2(0, 0)
-	head.size = Vector2(286, 168)
+	var hs := UI.box(c, Color(1, 1, 1), 0, 12, 0, 0.0)
+	hs.corner_radius_bottom_left = 0
+	hs.corner_radius_bottom_right = 0
+	head.add_theme_stylebox_override("panel", hs)
+	head.position = Vector2(8, 8)
+	head.size = Vector2(270, 160)
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(head)
 	var dots := Control.new()
 	dots.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dots.draw.connect(func() -> void:
-		for y in range(14, 160, 14):
-			for x in range(14, 280, 14):
+		for y in range(12, int(dots.size.y) - 6, 14):
+			for x in range(12, int(dots.size.x) - 12, 14):
 				dots.draw_circle(Vector2(x + (7 if (y / 14) % 2 == 0 else 0), y), 2.2, c.darkened(0.18)))
 	head.add_child(dots)
 	var pic := Icons.new()
@@ -243,7 +246,7 @@ func _card(e: Dictionary) -> Button:
 	head.add_child(pic)
 	var tag := UI.label({"stat": "upgrade", "ammo": "ammo", "item": "item"}[e.kind] as String, 17, UI.INK, false)
 	var tag_box := PanelContainer.new()
-	tag_box.add_theme_stylebox_override("panel", UI.box(UI.PAPER, UI.INK, 3, 6, 3, 5.0))
+	tag_box.add_theme_stylebox_override("panel", UI.sticker(UI.PAPER, 5.0, 4))
 	tag_box.add_child(tag)
 	tag_box.position = Vector2(12, 10)
 	tag_box.rotation_degrees = -6.0
@@ -255,11 +258,11 @@ func _card(e: Dictionary) -> Button:
 	v.add_theme_constant_override("separation", 4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
-	var nm := UI.label(e.name, 30, UI.INK, false)
+	var nm := UI.pen(e.name, 30)
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nm.custom_minimum_size.x = 250
 	v.add_child(nm)
-	var desc := UI.label(e.desc, 19, Color(UI.INK.r, UI.INK.g, UI.INK.b, 0.8), false)
+	var desc := UI.pen(e.desc, 19, 0.8)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.x = 250
 	v.add_child(desc)
@@ -273,7 +276,8 @@ func _card(e: Dictionary) -> Button:
 	cost.draw.connect(func() -> void:
 		for i in int(e.cost):
 			var at := Vector2(22 + i * 40, 22)
-			cost.draw_circle(at, 21.0, UI.INK)
+			cost.draw_circle(at + Vector2(1, 3), 21.0, Color(0, 0, 0, 0.25))
+			cost.draw_circle(at, 21.0, Color(1, 1, 1))
 			cost.draw_circle(at, 17.0, UI.YELLOW)
 			cost.draw_circle(at, 10.0, UI.ORANGE.lightened(0.2))
 			cost.draw_string(cost.get_theme_default_font(), at + Vector2(-6, 7), "T", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UI.INK))

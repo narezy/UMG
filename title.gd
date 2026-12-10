@@ -16,6 +16,10 @@ var skins_coins: Label
 var skins_roll: Button
 var skins_msg: Label
 var ach_btn: Button
+var tip_card: PanelContainer
+var tip_pic: TextureRect
+var tips: Array[String] = []
+var tip_last := -1
 var ach_panel: Control
 var ach_rows: VBoxContainer
 var ach_back: Button
@@ -72,6 +76,7 @@ func _ready() -> void:
 			main.quit(), Color(0.8, 0.6, 1.0))
 	_button(col, "quit", func() -> void: main.quit(), Color(1, 1, 1, 0.7))
 	_build_ach()
+	_build_tip()
 	_build_skins()
 
 
@@ -111,12 +116,13 @@ func _build_ach() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ach_panel.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.panel(UI.YELLOW))
+	panel.add_theme_stylebox_override("panel", UI.page())
+	UI.decorate(panel, 0)
 	center.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	panel.add_child(v)
-	v.add_child(_label("achievements", 40, Color(1.0, 0.85, 0.3)))
+	v.add_child(UI.pen("achievements", 44))
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(620, 470)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -152,8 +158,8 @@ func _show_ach() -> void:
 		row.add_child(medal)
 		var t := VBoxContainer.new()
 		t.add_theme_constant_override("separation", -4)
-		t.add_child(_label(a[1], 22, Color(1.0, 0.85, 0.3) if got else Color(1, 1, 1, 0.42)))
-		t.add_child(_label(a[2], 15, Color(1, 1, 1, 0.78) if got else Color(1, 1, 1, 0.3)))
+		t.add_child(UI.pen(a[1], 22, 1.0 if got else 0.4))
+		t.add_child(UI.pen(a[2], 15, 0.75 if got else 0.35))
 		row.add_child(t)
 		ach_rows.add_child(row)
 	ach_panel.visible = true
@@ -173,7 +179,8 @@ func _build_skins() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	skins_panel.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.panel(UI.YELLOW))
+	panel.add_theme_stylebox_override("panel", UI.page())
+	UI.decorate(panel, 1)
 	center.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -181,17 +188,17 @@ func _build_skins() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 16)
 	v.add_child(head)
-	var hl := _label("weapon skins", 38, Color(0.55, 0.82, 0.69))
+	var hl := UI.pen("weapon skins", 40)
 	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(hl)
-	skins_coins = _label("coins: 0", 26, Color(1.0, 0.85, 0.3))
+	skins_coins = UI.heading("coins: 0", 24, UI.YELLOW)
 	head.add_child(skins_coins)
 	var roll_row := HBoxContainer.new()
 	roll_row.add_theme_constant_override("separation", 14)
 	v.add_child(roll_row)
 	skins_roll = _button(roll_row, "roll random skin  (20 coins)", _roll_skin, Color(1.0, 0.85, 0.3))
 	skins_roll.custom_minimum_size = Vector2(360, 0)
-	skins_msg = _label("", 18, Color(0.55, 0.95, 0.76))
+	skins_msg = UI.pen("", 18, 0.8)
 	skins_msg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	roll_row.add_child(skins_msg)
 	var scroll := ScrollContainer.new()
@@ -255,8 +262,8 @@ func _refresh_skins() -> void:
 		var t := VBoxContainer.new()
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t.add_theme_constant_override("separation", -4)
-		t.add_child(_label(s.name, 22, UI.PAPER if own else Color(UI.PAPER.r, UI.PAPER.g, UI.PAPER.b, 0.45)))
-		t.add_child(_label(s.desc, 15, UI.SKY if own else Color(1, 1, 1, 0.32)))
+		t.add_child(UI.pen(s.name, 22, 1.0 if own else 0.45))
+		t.add_child(UI.pen(s.desc, 15, 0.75 if own else 0.35))
 		row.add_child(t)
 		var act := UI.button(Button.new(), UI.GREEN, 17, 130.0)
 		if eq:
@@ -284,7 +291,63 @@ func _show_skins() -> void:
 	skins_roll.grab_focus() if not skins_roll.disabled else skins_back.grab_focus()
 
 
+func _build_tip() -> void:
+	tip_card = PanelContainer.new()
+	var st := UI.box(Color(1, 1, 1), Color(1, 1, 1), 0, 4, 20, 16.0)
+	st.content_margin_bottom = 22
+	tip_card.add_theme_stylebox_override("panel", st)
+	tip_card.anchor_left = 1.0
+	tip_card.anchor_right = 1.0
+	tip_card.anchor_top = 1.0
+	tip_card.anchor_bottom = 1.0
+	tip_card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	tip_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	tip_card.offset_right = -60.0
+	tip_card.offset_bottom = -50.0
+	tip_card.rotation_degrees = 3.0
+	tip_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(tip_card)
+	tip_card.draw.connect(func() -> void: UI._tape(tip_card, Vector2(tip_card.size.x * 0.5, 2), -0.06, UI.TAPES[0]))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_card.add_child(v)
+	v.add_child(UI.heading("tip of the day:", 24, UI.YELLOW))
+	tip_pic = TextureRect.new()
+	tip_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tip_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tip_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(tip_pic)
+	for f: String in ResourceLoader.list_directory("res://tips"):
+		var path := "res://tips/" + f.trim_suffix(".import").trim_suffix(".remap")
+		if path.get_extension().to_lower() in ["png", "jpg", "jpeg", "webp"] and not tips.has(path):
+			tips.append(path)
+
+
+func _pick_tip() -> void:
+	if tips.is_empty():
+		tip_card.visible = false
+		return
+	var i := randi() % tips.size()
+	if tips.size() > 1 and i == tip_last:
+		i = (i + 1) % tips.size()
+	tip_last = i
+	var tex := load(tips[i]) as Texture2D
+	if tex == null:
+		tip_card.visible = false
+		return
+	tip_card.visible = true
+	var w := 400.0
+	var h := w * tex.get_height() / maxf(tex.get_width(), 1.0)
+	tip_pic.texture = tex
+	tip_pic.custom_minimum_size = Vector2(w, h)
+	tip_card.offset_left = -60.0 - (w + 32.0)
+	tip_card.offset_top = -50.0 - (h + 80.0)
+	tip_card.pivot_offset = Vector2(w * 0.5, h * 0.5)
+
+
 func open() -> void:
+	_pick_tip()
 	visible = true
 	ach_panel.visible = false
 	skins_panel.visible = false

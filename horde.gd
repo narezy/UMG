@@ -394,13 +394,11 @@ func explode(pos: Vector3, radius: float, power: float, pdmg := 0.0) -> int:
 
 func _spawn(force := "") -> void:
 	var space := get_world_3d().direct_space_state
-	for attempt in 8:
-		var a := rng.randf() * TAU
-		var d := rng.randf_range(38.0, 70.0)
-		var p := player.global_position + Vector3(sin(a), 0.0, cos(a)) * d
-		if absf(p.x) > 1000.0 or absf(p.z) > 1000.0:
+	for attempt in 12:
+		var p := Vector3(rng.randf_range(-92.0, 92.0), 0.0, rng.randf_range(-92.0, 92.0))
+		if Vector2(p.x - player.global_position.x, p.z - player.global_position.z).length() < 28.0:
 			continue
-		var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 320.0, p.z), Vector3(p.x, -80.0, p.z), 1)
+		var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 120.0, p.z), Vector3(p.x, -20.0, p.z), 1)
 		var r := space.intersect_ray(q)
 		if r.is_empty() or (r.normal as Vector3).y < 0.7:
 			continue
@@ -454,7 +452,7 @@ func on_kill(e: Enemy, push: Vector3, headshot: bool, how: String) -> void:
 	combo_t = 3.5
 	var spd: float = player.horizontal_speed()
 	var text: String = {"ram": "rammed", "kick": "punted", "punch": "decked", "bowled": "bowled",
-		"crushed": "crushed", "boom": "blew up", "splat": "splatted", "parry": "parried", "lava": "melted", "ricochet": "ricocheted", "fuse": "self-destructed", "grav": "yeeted"}.get(how, how)
+		"crushed": "crushed", "boom": "blew up", "splat": "splatted", "parry": "parried", "lava": "melted", "ricochet": "ricocheted", "fuse": "self-destructed", "grav": "yeeted", "void": "dropped"}.get(how, how)
 	if how == "shot" or how == "shotgun":
 		text = "killed"
 		if headshot:

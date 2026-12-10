@@ -161,8 +161,13 @@ func say(text: String, time := 2.2) -> void:
 func _physics_process(delta: float) -> void:
 	bubble_t -= delta
 	pad_cd -= delta
-	if global_position.y < -50.0:
-		dead = true
+	if global_position.y < -25.0:
+		if not dead:
+			dead = true
+			collision_layer = 0
+			horde.on_kill(self, Vector3.ZERO, false, "void")
+		if beam:
+			beam.queue_free()
 		queue_free()
 		return
 	if flying:

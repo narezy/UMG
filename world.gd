@@ -18,8 +18,7 @@ const PAD_BOOST := Color(1.0, 0.6, 0.15)
 const PAD_BOUNCE := Color(0.3, 0.85, 1.0)
 const LAVA := Color(1.0, 0.18, 0.1)
 const RING := Color(1.0, 0.85, 0.3)
-const T_SIZE := 1620.0
-const T_CELL := 6.0
+const HALF := 100.0
 const HUB := 70.0
 const GRASS := Color(0.62, 0.86, 0.55)
 const ROCK := Color(0.72, 0.72, 0.76)
@@ -29,142 +28,36 @@ var coin_spots: Array[Vector3] = []
 var hook_spots: Array[Vector3] = []
 var rings: Array[Dictionary] = []
 var player: CharacterBody3D
-var noise := FastNoiseLite.new()
 var plan: Array[Dictionary] = []
 var prop_spots: Array[Dictionary] = []
-var hs := PackedFloat32Array()
-var n := 0
-var half := 0.0
 
 
 func build() -> void:
-	noise.seed = 67
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.0026
-	noise.fractal_octaves = 2
-	noise.fractal_gain = 0.4
 	_plan()
-	_terrain()
+	_platform()
 	box(Vector3(0.0, 0.2, 0.0), Vector3(12.0, 0.4, 12.0), STONE)
 	_hub()
 	_features()
 
 
-func _raw(x: float, z: float) -> float:
-	var r := Vector2(x, z).length()
-	var h := noise.get_noise_2d(x, z) * 22.0 + 3.0
-	h *= smoothstep(HUB, HUB + 90.0, r)
-	var rim := smoothstep(560.0, 780.0, r)
-	return h + rim * rim * 130.0
-
-
 func ground(x: float, z: float) -> float:
-	var fx := clampf((x + half) / T_CELL, 0.0, n - 1.001)
-	var fz := clampf((z + half) / T_CELL, 0.0, n - 1.001)
-	var i := int(fx)
-	var j := int(fz)
-	var tx := fx - i
-	var tz := fz - j
-	var a := hs[j * n + i]
-	var b := hs[j * n + i + 1]
-	var c := hs[(j + 1) * n + i]
-	var d := hs[(j + 1) * n + i + 1]
-	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
+	return 0.0 if absf(x) <= HALF and absf(z) <= HALF else -200.0
 
 
 func _plan() -> void:
-	var kinds := ["launch", "gate", "junk", "skate", "tower", "slalom", "bounce", "domino", "boom", "bowl"]
-	var k := 0
-	for i in 8:
-		var a := TAU * i / 8.0
-		for ri in 5:
-			var r := 130.0 + ri * 90.0
-			plan.append({"pos": Vector2(sin(a), cos(a)) * r, "a": a, "kind": kinds[(i * 3 + ri * 7) % kinds.size()], "r": 30.0})
-	for i in 8:
-		var a := TAU * i / 8.0 + TAU / 16.0
-		for r: float in [205.0, 385.0]:
-			plan.append({"pos": Vector2(sin(a), cos(a)) * r, "a": a, "kind": kinds[k % kinds.size()], "r": 30.0})
-			k += 3
+	var kinds := ["gate", "launch", "skate", "tower", "bowl", "junk", "slalom", "boom"]
+	var spots := [Vector2(0, 70), Vector2(62, 62), Vector2(70, 0), Vector2(62, -62), Vector2(0, -70), Vector2(-62, -62), Vector2(-70, 0), Vector2(-62, 62)]
+	for i in spots.size():
+		var c: Vector2 = spots[i]
+		plan.append({"pos": c, "a": atan2(c.x, c.y) + PI * 0.5, "kind": kinds[i], "r": 30.0, "y": 0.0})
 
 
-func _terrain() -> void:
-	n = int(T_SIZE / T_CELL) + 1
-	half = T_SIZE * 0.5
-	hs.resize(n * n)
-	for j in n:
-		for i in n:
-			hs[j * n + i] = _raw(-half + i * T_CELL, -half + j * T_CELL)
-	for sp in plan:
-		var c: Vector2 = sp.pos
-		var h0 := _raw(c.x, c.y)
-		sp.y = h0
-		var rr: float = sp.r
-		var band := 22.0
-		var i0 := maxi(int((c.x - rr - band + half) / T_CELL), 0)
-		var i1 := mini(int((c.x + rr + band + half) / T_CELL) + 1, n - 1)
-		var j0 := maxi(int((c.y - rr - band + half) / T_CELL), 0)
-		var j1 := mini(int((c.y + rr + band + half) / T_CELL) + 1, n - 1)
-		for j in range(j0, j1 + 1):
-			for i in range(i0, i1 + 1):
-				var d := Vector2(-half + i * T_CELL, -half + j * T_CELL).distance_to(c)
-				var w := 1.0 - smoothstep(rr, rr + band, d)
-				if w > 0.0:
-					hs[j * n + i] = lerpf(hs[j * n + i], h0, w)
-	var verts := PackedVector3Array()
-	var norms := PackedVector3Array()
-	var cols := PackedColorArray()
-	verts.resize(n * n)
-	norms.resize(n * n)
-	cols.resize(n * n)
-	for j in n:
-		for i in n:
-			var k := j * n + i
-			var x := -half + i * T_CELL
-			var z := -half + j * T_CELL
-			var h := hs[k]
-			verts[k] = Vector3(x, h, z)
-			var hl := hs[j * n + maxi(i - 1, 0)]
-			var hr := hs[j * n + mini(i + 1, n - 1)]
-			var hd := hs[maxi(j - 1, 0) * n + i]
-			var hu := hs[mini(j + 1, n - 1) * n + i]
-			var nm := Vector3(hl - hr, 2.0 * T_CELL, hd - hu).normalized()
-			norms[k] = nm
-			var r := Vector2(x, z).length()
-			var c := GRASS.lerp(ROCK, clampf((1.0 - nm.y) * 3.0, 0.0, 0.8))
-			c = c.lerp(SNOW, smoothstep(70.0, 110.0, h))
-			c = BASE.lerp(c, smoothstep(HUB - 4.0, HUB + 10.0, r))
-			cols[k] = c
-	var idx := PackedInt32Array()
-	idx.resize((n - 1) * (n - 1) * 6)
-	var t := 0
-	for j in n - 1:
-		for i in n - 1:
-			var a := j * n + i
-			idx[t] = a
-			idx[t + 1] = a + 1
-			idx[t + 2] = a + n
-			idx[t + 3] = a + 1
-			idx[t + 4] = a + n + 1
-			idx[t + 5] = a + n
-			t += 6
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	arr[Mesh.ARRAY_NORMAL] = norms
-	arr[Mesh.ARRAY_COLOR] = cols
-	arr[Mesh.ARRAY_INDEX] = idx
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var b := StaticBody3D.new()
-	var mi := MeshInstance3D.new()
-	mi.mesh = m
-	mi.material_override = Look.world()
-	b.add_child(mi)
-	Look.paint(mi, WHITE)
-	var cs := CollisionShape3D.new()
-	cs.shape = m.create_trimesh_shape()
-	b.add_child(cs)
-	add_child(b)
+func _platform() -> void:
+	box(Vector3(0.0, -1.0, 0.0), Vector3(HALF * 2.0, 2.0, HALF * 2.0), BASE)
+	for sgn: float in [-1.0, 1.0]:
+		box(Vector3(0.0, 0.12, sgn * (HALF - 0.6)), Vector3(HALF * 2.0, 0.24, 1.2), YELLOW)
+		box(Vector3(sgn * (HALF - 0.6), 0.12, 0.0), Vector3(1.2, 0.24, HALF * 2.0 - 2.4), YELLOW)
+	box(Vector3(0.0, -2.6, 0.0), Vector3(HALF * 2.0 - 4.0, 1.2, HALF * 2.0 - 4.0), STONE.darkened(0.25))
 
 
 func _add(mesh: Mesh, sh: Shape3D, xf: Transform3D, c: Color, parent: Node3D, glow := 0.0) -> StaticBody3D:
@@ -346,14 +239,9 @@ func _hub() -> void:
 	pad(0.0, 16.0, "jump", 30.0)
 	for p: Vector3 in [Vector3(16, 10, 0), Vector3(-16, 10, 0), Vector3(0, 10, 16)]:
 		coin(p)
-	block(33.0, 5.0, Vector3(26.0, 8.0, 1.0), PURPLE)
-	block(33.0, -5.0, Vector3(26.0, 8.0, 1.0), PURPLE)
-	coin_line(Vector3(22, 4, 3.2), Vector3(44, 4, 3.2), 5)
-	for i in 8:
-		var a := TAU * i / 8.0
-		var d := Vector3(sin(a), 0.0, cos(a))
-		pad(d.x * 50.0, d.z * 50.0, "boost", 12.0, d)
-		kicker(d.x * 60.0, d.z * 60.0, 10.0, 34.0, 10.0, a + PI, RED if i % 2 == 0 else ORANGE)
+	block(28.0, 5.0, Vector3(20.0, 8.0, 1.0), PURPLE)
+	block(28.0, -5.0, Vector3(20.0, 8.0, 1.0), PURPLE)
+	coin_line(Vector3(20, 4, 3.2), Vector3(36, 4, 3.2), 4)
 
 
 func _features() -> void:
@@ -363,32 +251,17 @@ func _features() -> void:
 		_frame = {"o": Vector3(c.x, sp.y, c.y), "f": f, "r": f.cross(Vector3.UP), "yaw": float(sp.a) + PI}
 		call("_sp_" + String(sp.kind))
 	for i in 8:
-		var a := TAU * i / 8.0
+		var a := TAU * i / 8.0 + TAU / 16.0
 		var d := Vector3(sin(a), 0.0, cos(a))
-		var side := d.cross(Vector3.UP)
-		for idx in [95.0, 150.0, 205.0, 260.0, 320.0, 385.0, 450.0].size():
-			var hr: float = [95.0, 150.0, 205.0, 260.0, 320.0, 385.0, 450.0][idx]
-			var sgn := 1.0 if (idx + i) % 2 == 0 else -1.0
-			var q := d * hr + side * (sgn * 14.0)
-			hook_anchor(Vector3(q.x, ground(q.x, q.z) + 19.0, q.z), Vector3(4.0, 4.0, 4.0), Color(0.45, 0.92, 1.0))
-			var q2 := d * hr - side * (sgn * 14.0)
-			hook_anchor(Vector3(q2.x, ground(q2.x, q2.z) + 23.0, q2.z), Vector3(4.0, 4.0, 4.0), PALETTE[(idx + i) % PALETTE.size()])
-		for r: float in [175.0, 265.0, 355.0, 445.0]:
-			var q := d * r
-			_ring(q.x, q.z, d)
-		var r2 := 72.0
-		while r2 < 540.0:
-			var near := false
-			for k in 5:
-				if absf(r2 - (130.0 + k * 90.0)) < 34.0:
-					near = true
-			for r3: float in [175.0, 265.0, 355.0, 445.0]:
-				if absf(r2 - r3) < 6.0:
-					near = true
-			if not near:
-				var q := d * r2
-				coin(Vector3(q.x, ground(q.x, q.z) + 1.3, q.z))
-			r2 += 12.0
+		var t := Vector3(cos(a), 0.0, -sin(a))
+		var q := d * 46.0
+		_ring(q.x, q.z, t)
+		hook_anchor(d * 58.0 + Vector3.UP * 24.0, Vector3(3.8, 3.8, 3.8), PALETTE[(i + 3) % PALETTE.size()])
+	for i in 36:
+		var a := TAU * i / 36.0
+		if i % 9 == 2:
+			continue
+		coin(Vector3(sin(a) * 40.0, 1.3, cos(a) * 40.0))
 
 
 var _frame := {}

@@ -33,17 +33,18 @@ func _ready() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.panel(UI.GREEN))
+	panel.add_theme_stylebox_override("panel", UI.page())
+	UI.decorate(panel, 3)
 	center.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	panel.add_child(v)
-	v.add_child(_label("umod", 38, Color(0.6, 1.0, 0.55)))
-	v.add_child(_label("dudes", 20, Color(1, 1, 1, 0.6)))
+	v.add_child(UI.pen("umod", 40))
+	v.add_child(UI.heading("dudes", 20, UI.RED))
 	v.add_child(_grid(DUDES, Color(1.0, 0.5, 0.4)))
-	v.add_child(_label("stuff", 20, Color(1, 1, 1, 0.6)))
+	v.add_child(UI.heading("stuff", 20, UI.YELLOW))
 	v.add_child(_grid(STUFF, Color(1.0, 0.8, 0.35)))
-	v.add_child(_label("world", 20, Color(1, 1, 1, 0.6)))
+	v.add_child(UI.heading("world", 20, UI.SKY))
 	var g := GridContainer.new()
 	g.columns = 5
 	g.add_theme_constant_override("h_separation", 8)
@@ -60,7 +61,7 @@ func _ready() -> void:
 	v.add_child(row)
 	_btn(row, "clear all", clear, Color(1.0, 0.4, 0.4))
 	_btn(row, "close", close, Color(1, 1, 1))
-	v.add_child(_label("tab opens this · 1 blaster · 2 bare hand · 3 gravity gun · wheel swap · q/e hooks · r inspect · gravity gun: rmb grab/drop, lmb punt/throw", 15, Color(1, 1, 1, 0.5)))
+	v.add_child(_label("tab opens this · 1 blaster · 2 bare hand · 3 gravity gun · wheel swap · q/e hooks · r inspect · gravity gun: rmb grab/drop, lmb punt/throw", 15, Color(UI.PEN.r, UI.PEN.g, UI.PEN.b, 0.6)))
 
 
 func _label(text: String, size: int, c: Color) -> Label:

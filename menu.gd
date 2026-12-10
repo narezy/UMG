@@ -117,7 +117,7 @@ func _build_main() -> void:
 
 
 func _section(parent: Control, text: String) -> void:
-	var l := _label(text, 20, UI.YELLOW)
+	var l := UI.heading(text, 22, UI.YELLOW)
 	parent.add_child(l)
 
 
@@ -126,13 +126,14 @@ func _build_settings() -> void:
 	page_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.add_child(page_settings)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.panel(UI.SKY))
+	panel.add_theme_stylebox_override("panel", UI.page())
+	UI.decorate(panel, 0)
 	page_settings.add_child(panel)
 	var v := VBoxContainer.new()
 	v.custom_minimum_size = Vector2(620, 0)
 	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
-	v.add_child(_label("settings", 40, Color.WHITE))
+	v.add_child(UI.pen("settings", 44))
 	_section(v, "aim")
 	_slider(v, "mouse sensitivity", 0.1, 4.0, 0.05, "sens")
 	_slider(v, "stick sensitivity", 0.2, 3.0, 0.05, "pad")
@@ -162,7 +163,8 @@ func _build_controls() -> void:
 	page_controls.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.add_child(page_controls)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.panel(UI.YELLOW))
+	panel.add_theme_stylebox_override("panel", UI.page())
+	UI.decorate(panel, 2)
 	page_controls.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -170,7 +172,7 @@ func _build_controls() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	v.add_child(top)
-	top.add_child(_label("controls", 40, Color.WHITE))
+	top.add_child(UI.pen("controls", 44))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
@@ -186,14 +188,14 @@ func _build_controls() -> void:
 func _tab(p: bool) -> void:
 	view.pad = p
 	view.queue_redraw()
-	tab_keys.add_theme_color_override("font_color", Color(0.5, 0.9, 1.0, 1.0 if not p else 0.45))
-	tab_pad.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3, 1.0 if p else 0.45))
+	tab_keys.modulate.a = 1.0 if not p else 0.55
+	tab_pad.modulate.a = 1.0 if p else 0.55
 
 
 func _slider(parent: Control, text: String, lo: float, hi: float, step: float, key: String) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	var l := _label(text, 18, Color(1, 1, 1, 0.9))
+	var l := UI.pen(text, 19)
 	l.custom_minimum_size = Vector2(200, 0)
 	row.add_child(l)
 	var s := HSlider.new()
@@ -204,7 +206,8 @@ func _slider(parent: Control, text: String, lo: float, hi: float, step: float, k
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(s)
-	var val := _label(_fmt(s.value, step), 18, Color(1.0, 0.85, 0.3))
+	var val := UI.pen(_fmt(s.value, step), 19, 0.75)
+	UI.slider(s, UI.BLUE)
 	val.custom_minimum_size = Vector2(52, 0)
 	row.add_child(val)
 	s.value_changed.connect(func(x: float) -> void:
@@ -216,6 +219,7 @@ func _slider(parent: Control, text: String, lo: float, hi: float, step: float, k
 
 func _check(parent: Control, text: String, key: String) -> CheckButton:
 	var c := CheckButton.new()
+	UI.toggle(c, UI.GREEN)
 	c.text = text
 	c.set_meta("key", key)
 	c.add_theme_font_size_override("font_size", 18)

@@ -22,6 +22,8 @@ const Perks := preload("res://perks.gd")
 const Look := preload("res://look.gd")
 const POST := preload("res://post.gdshader")
 const SPAWN := Vector3(0.0, 0.5, 0.0)
+const OLD_MAP := Vector3(4000.0, 0.0, 0.0)
+const WorldOld := preload("res://world_old.gd")
 const CFG_PATH := "user://settings.cfg"
 const BASE_SENS := 0.0022
 const PS1_HEIGHT := 360.0
@@ -59,6 +61,8 @@ var umod: Umod
 var touch: Touch
 var vr: Vr
 var vr_on := false
+var world_old: Node3D
+var rescue_at := 0
 var perks: Perks
 var stop_until := 0
 var slow_until := 0
@@ -135,6 +139,10 @@ func _ready() -> void:
 	world = World.new()
 	scene.add_child(world)
 	world.build()
+	world_old = WorldOld.new()
+	world_old.position = OLD_MAP
+	view.add_child(world_old)
+	world_old.build()
 	if not OS.has_feature("mobile") and not vr_on:
 		var oq := MeshInstance3D.new()
 		var qm := QuadMesh.new()
@@ -169,6 +177,7 @@ func _ready() -> void:
 	scene.add_child(props)
 	props.build()
 	props.spawn(world.prop_spots)
+	props.spawn(world_old.prop_spots)
 	coins = Coins.new()
 	coins.player = player
 	coins.fx = fx
@@ -177,6 +186,7 @@ func _ready() -> void:
 	coins.bank = bank
 	scene.add_child(coins)
 	coins.build(world.coin_spots)
+	coins.build(world_old.coin_spots)
 	gun.coins = coins
 	horde.coins = coins
 	ach = Ach.new()
@@ -273,7 +283,11 @@ func _ready() -> void:
 		hud.rank_pop(n)
 		if n >= 6:
 			ach.unlock("untitled"))
-	horde.sticker.connect(fx.sticker)
+	horde.sticker.connect(func(p: Vector3, t: String, c: Color) -> void:
+		if vr_on:
+			fx.sticker(p, t, c)
+		else:
+			hud.add_sticker(p, t, c))
 	horde.float_text.connect(func(p: Vector3, t: String, c: Color, sz: int) -> void: hud.add_float(p, t, c, sz))
 	player.trick.connect(func(t: String, _g: float) -> void:
 		horde.bump(0.12)
@@ -281,6 +295,8 @@ func _ready() -> void:
 			tutorial.event("hop"))
 	world.player = player
 	world.ring_passed.connect(_on_ring)
+	world_old.player = player
+	world_old.ring_passed.connect(_on_ring)
 	coins.ricochet.connect(_on_ricochet)
 	coins.picked.connect(func(n: int) -> void:
 		hud.coin(n)
@@ -593,8 +609,7 @@ func _process(delta: float) -> void:
 		title_cam.global_position = Vector3(cos(title_a) * 58.0, 24.0 + sin(title_a * 2.0) * 4.0, sin(title_a) * 58.0)
 		title_cam.look_at(Vector3(0.0, 5.0, 0.0), Vector3.UP)
 		return
-	if player.global_position.y < -60.0 and not player.dead:
-		respawn()
+	_rescue_tick()
 	var s := player.horizontal_speed()
 	var studs := s / Hud.STUD
 	if studs >= 300.0:
@@ -619,6 +634,32 @@ func _process(delta: float) -> void:
 			coins.reset()
 			respawn()
 			umod.apply()
+
+
+func spawn_point() -> Vector3:
+	return OLD_MAP + SPAWN if mode == "umod" else SPAWN
+
+
+func _rescue_tick() -> void:
+	var now := Time.get_ticks_msec()
+	if rescue_at == 0:
+		if player.global_position.y < (-90.0 if mode == "umod" else -16.0) and not player.dead:
+			rescue_at = now
+			player.input_enabled = false
+		return
+	var t := (now - rescue_at) / 1000.0
+	if t < 0.3:
+		flash_c = Color(1.0, 0.96, 0.87, t / 0.3)
+		return
+	rescue_at = 0
+	gun.drop_held()
+	var hp0: float = player.hp
+	player.respawn(spawn_point(), player.rotation.y)
+	player.hp = hp0
+	flash_c = Color(1.0, 0.96, 0.87, 1.0)
+	if mode == "evil":
+		player.hurt(15.0, Vector3.ZERO)
+	sfx.play("boing", 0.0, 0.8)
 
 
 func screen_flash(c: Color, a: float) -> void:
@@ -742,7 +783,8 @@ func _on_died() -> void:
 func respawn() -> void:
 	life_parries = 0
 	gun.drop_held()
-	player.respawn(SPAWN, 0.0)
+	gun.world = world_old if mode == "umod" else world
+	player.respawn(spawn_point(), 0.0)
 	if vr:
 		vr.reset_followers()
 	horde.clear_crumbs()

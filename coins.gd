@@ -103,6 +103,9 @@ func _process(delta: float) -> void:
 				else:
 					p += v * delta
 				c.vel = v
+				if p.y < -40.0:
+					mi.queue_free()
+					continue
 			elif c.kind == "drop":
 				var to := center - p
 				if to.length() < MAGNET and not player.dead:

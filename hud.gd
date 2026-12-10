@@ -66,6 +66,7 @@ var rank_label: Label
 var coin_label: Label
 var rank_bar: ColorRect
 var floats: Array = []
+var stickers: Array = []
 var boss_box: Control
 var boss_fill: ColorRect
 var tut_box: PanelContainer
@@ -303,7 +304,11 @@ func _ready() -> void:
 	ts.set_border_width_all(2)
 	ts.set_corner_radius_all(12)
 	ts.set_content_margin_all(14)
-	tut_box.add_theme_stylebox_override("panel", UI.panel(UI.SKY))
+	var note := UI.box(Color(1.0, 0.93, 0.55), Color(1.0, 0.93, 0.55), 0, 3, 14, 18.0)
+	note.content_margin_top = 26
+	tut_box.add_theme_stylebox_override("panel", note)
+	tut_box.rotation_degrees = 1.2
+	tut_box.draw.connect(func() -> void: UI._tape(tut_box, Vector2(tut_box.size.x * 0.5, 4), -0.05, UI.TAPES[1]))
 	tut_box.anchor_left = 0.5
 	tut_box.anchor_right = 0.5
 	tut_box.offset_left = -290.0
@@ -316,13 +321,13 @@ func _ready() -> void:
 	tv.add_theme_constant_override("separation", 2)
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tut_box.add_child(tv)
-	tut_step = _label("", 14, Color(0.5, 0.9, 1.0, 0.85))
+	tut_step = UI.pen("", 14, 0.55)
 	tut_step.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tv.add_child(tut_step)
-	tut_title = _label("", 28, Color.WHITE)
+	tut_title = UI.pen("", 28)
 	tut_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tv.add_child(tut_title)
-	tut_desc = _label("", 18, Color(1, 1, 1, 0.85))
+	tut_desc = UI.pen("", 18, 0.85)
 	tut_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tut_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tv.add_child(tut_desc)
@@ -336,7 +341,7 @@ func _ready() -> void:
 	asb.content_margin_right = 14
 	asb.content_margin_top = 8
 	asb.content_margin_bottom = 8
-	ach_box.add_theme_stylebox_override("panel", UI.box(UI.YELLOW, UI.INK, 5, 12, 9, 14.0))
+	ach_box.add_theme_stylebox_override("panel", UI.sticker(UI.YELLOW, 14.0, 10))
 	ach_box.rotation_degrees = -2.0
 	ach_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ach_box.modulate.a = 0.0
@@ -505,6 +510,7 @@ func _process(delta: float) -> void:
 	for f in floats:
 		f.t += delta
 	floats = floats.filter(func(f: Dictionary) -> bool: return f.t < 1.1)
+	_tick_stickers(delta)
 	bubbles.queue_redraw()
 	hint.visible = not main.touch and main.mode != "tutorial"
 	hint.text = VR_HINT if main.vr_on else (UMOD_HINT if main.mode == "umod" else HINT)
@@ -523,6 +529,7 @@ func _draw_bubbles() -> void:
 	var k := bubbles.size / vs
 	var font := bubbles.get_theme_default_font()
 	_draw_floats(cam, k, font)
+	_draw_stickers(cam, k, font)
 	for e in horde.alive:
 		if not is_instance_valid(e) or e.dead:
 			continue
@@ -577,6 +584,69 @@ func _draw_floats(cam: Camera3D, k: Vector2, font: Font) -> void:
 		var c: Color = f.color
 		bubbles.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 9, Color(UI.INK.r, UI.INK.g, UI.INK.b, a))
 		bubbles.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(c.r, c.g, c.b, a))
+
+
+func add_sticker(pos: Vector3, text: String, c: Color) -> void:
+	stickers.append({"pos": pos, "text": text, "color": c, "t": 0.0, "rot": randf_range(-0.16, 0.16), "vis": 1.0})
+	while stickers.size() > 4:
+		stickers.pop_front()
+
+
+func _tick_stickers(delta: float) -> void:
+	var cam: Camera3D = player.cam
+	var space := player.get_world_3d().direct_space_state
+	var keep := []
+	for s in stickers:
+		s.t += delta
+		if s.t > 0.95:
+			continue
+		var p: Vector3 = s.pos
+		var o := cam.global_position
+		var q := PhysicsRayQueryParameters3D.create(o, p, 1 | 2, [player.get_rid()])
+		var blocked := not space.intersect_ray(q).is_empty()
+		s.vis = move_toward(float(s.vis), 0.0 if blocked else 1.0, delta * 12.0)
+		keep.append(s)
+	stickers = keep
+
+
+func _draw_stickers(cam: Camera3D, k: Vector2, font: Font) -> void:
+	for s in stickers:
+		var p: Vector3 = s.pos
+		if cam.is_position_behind(p):
+			continue
+		var t: float = s.t
+		var a: float = clampf((0.95 - t) / 0.25, 0.0, 1.0) * float(s.vis)
+		if a <= 0.01:
+			continue
+		var sp := cam.unproject_position(p) * k
+		var pop := 1.0 + maxf(0.0, 0.12 - t) * 3.5
+		var sc := pop * (0.9 + 0.1 * clampf((0.95 - t) / 0.25, 0.0, 1.0))
+		var text: String = s.text
+		var fs := 26
+		var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		var w := ts.x + 30.0
+		var h := 44.0
+		var c: Color = s.color
+		bubbles.draw_set_transform(sp, float(s.rot), Vector2.ONE * sc)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(c.r, c.g, c.b, a)
+		sb.border_color = Color(1.0, 1.0, 1.0, a)
+		sb.set_border_width_all(6)
+		sb.set_corner_radius_all(int(h * 0.5))
+		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.32 * a)
+		sb.shadow_size = 6
+		sb.shadow_offset = Vector2(3, 5)
+		bubbles.draw_style_box(sb, Rect2(-w * 0.5, -h * 0.5, w, h))
+		var hl := StyleBoxFlat.new()
+		hl.bg_color = Color(1.0, 1.0, 1.0, 0.28 * a)
+		hl.set_corner_radius_all(6)
+		bubbles.draw_style_box(hl, Rect2(-w * 0.5 + 16.0, -h * 0.5 + 8.0, w * 0.45, 5.0))
+		var px := w * 0.5 - 18.0
+		var py := -h * 0.5
+		bubbles.draw_colored_polygon(PackedVector2Array([Vector2(px, py + 1.0), Vector2(px + 13.0, py + 1.0), Vector2(px + 13.0, py + 14.0)]), Color(c.r * 0.7, c.g * 0.7, c.b * 0.7, a))
+		bubbles.draw_colored_polygon(PackedVector2Array([Vector2(px, py + 1.0), Vector2(px + 13.0, py + 14.0), Vector2(px + 2.0, py + 13.0)]), Color(0.93, 0.92, 0.9, a))
+		bubbles.draw_string(font, Vector2(-ts.x * 0.5, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UI.INK.r, UI.INK.g, UI.INK.b, a))
+	bubbles.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func add_float(pos: Vector3, text: String, c: Color, size: int) -> void:

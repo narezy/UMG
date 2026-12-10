@@ -43,28 +43,24 @@ func extra_prop(kind: String, pos: Vector3, yaw := 0.0) -> void:
 
 
 func build() -> void:
-	_pyramid(Vector3(-40.0, 0.0, 20.0), 6)
 	for p: Vector3 in [Vector3(25, 0, 25), Vector3(-25, 0, 25), Vector3(25, 0, -25), Vector3(-25, 0, -25)]:
 		for i in 5:
 			_crate(p + Vector3(0.0, 0.8 + i * 1.62, 0.0))
-	for i in 28:
-		var a := deg_to_rad(195.0 + i * 2.3)
-		var t := Vector3(cos(a), 0.0, -sin(a))
-		_domino(Vector3(sin(a), 0.0, cos(a)) * 44.0, DOMINO[i % 2], atan2(-t.z, t.x))
-	_ball(Vector3(0.0, 1.3, 23.0), 1.3, 30.0, Color(0.2, 0.2, 0.26), 0.1)
-	for row in 4:
-		for j in row + 1:
-			_pin(Vector3((j - row * 0.5) * 1.5, 0.0, 36.0 + row * 1.6))
-	for p: Vector3 in [
-		Vector3(-30, 0, -40), Vector3(40, 0, -35), Vector3(-52, 0, -5), Vector3(25, 0, 40), Vector3(52, 0, 25), Vector3(-35, 0, 45),
-	]:
+	for p: Vector3 in [Vector3(-30, 0, 8), Vector3(8, 0, -30), Vector3(-10, 0, 30)]:
 		for k in 3:
 			var a := TAU * k / 3.0
 			_barrel(p + Vector3(cos(a), 0.0, sin(a)) * 0.75)
 	var bi := 0
-	for p: Vector3 in [Vector3(12, 0, 12), Vector3(-12, 0, 14), Vector3(18, 0, -10), Vector3(-16, 0, -14), Vector3(35, 0, 10), Vector3(-35, 0, -10)]:
+	for p: Vector3 in [Vector3(12, 0, 12), Vector3(-12, 0, 14), Vector3(18, 0, -10), Vector3(-16, 0, -14)]:
 		_ball(p + Vector3.UP * 1.3, 1.2, 1.5, BALLS[bi % BALLS.size()], 0.8)
 		bi += 1
+
+
+func _process(_d: float) -> void:
+	for p in bodies:
+		if not p.gone and not p.freeze and p.global_position.y < -60.0:
+			p.freeze = true
+			p.visible = false
 
 
 func _body(kind: String, mesh: Mesh, shape: Shape3D, pos: Vector3, c: Color, mass: float, bounce: float, mat: Material, glow := 0.0) -> Prop:
