@@ -17,6 +17,7 @@ var fx: Node3D
 var horde: Node3D
 var props: Node3D
 var bank := 0
+var dmg_mul := 1.0
 var coins: Array[Dictionary] = []
 var mesh: CylinderMesh
 var spin := 0.0
@@ -170,7 +171,7 @@ func shoot(c: Dictionary, split: int, chain := 0) -> void:
 		var end := p + Vector3(randf_range(-1, 1), 1.0, randf_range(-1, 1)).normalized() * 60.0
 		fx.tracer(p, end, true)
 		return
-	var dmg := 5.0 * pow(2.0, chain)
+	var dmg := 5.0 * pow(2.0, chain) * dmg_mul
 	for t: Object in targets:
 		var to: Vector3
 		if t.has_method("hit"):

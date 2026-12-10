@@ -18,6 +18,7 @@ const Tutorial := preload("res://tutorial.gd")
 const Umod := preload("res://umod.gd")
 const Touch := preload("res://touch.gd")
 const Vr := preload("res://vr.gd")
+const Perks := preload("res://perks.gd")
 const Look := preload("res://look.gd")
 const POST := preload("res://post.gdshader")
 const SPAWN := Vector3(0.0, 0.5, 0.0)
@@ -58,6 +59,7 @@ var umod: Umod
 var touch: Touch
 var vr: Vr
 var vr_on := false
+var perks: Perks
 var stop_until := 0
 var slow_until := 0
 var death_t := 0.0
@@ -196,6 +198,11 @@ func _ready() -> void:
 	hud.horde = horde
 	hud.gun = gun
 	add_child(hud)
+	perks = Perks.new()
+	perks.main = self
+	add_child(perks)
+	player.perks = perks
+	gun.perks = perks
 	tutorial = Tutorial.new()
 	tutorial.main = self
 	add_child(tutorial)
@@ -315,6 +322,7 @@ func _inputs() -> void:
 	_act("kick", [KEY_F], [JOY_BUTTON_RIGHT_STICK], [], [] if mobile else [MOUSE_BUTTON_XBUTTON2])
 	_act("coin", [KEY_G], [JOY_BUTTON_DPAD_UP], [], [] if mobile else [MOUSE_BUTTON_MIDDLE])
 	_act("inspect", [KEY_R], [JOY_BUTTON_DPAD_DOWN], [])
+	_act("item", [KEY_X], [JOY_BUTTON_LEFT_STICK], [])
 	_act("view", [KEY_V], [JOY_BUTTON_Y], [])
 	_act("umod", [KEY_TAB], [JOY_BUTTON_BACK], [])
 	_act("slot_1", [KEY_1], [JOY_BUTTON_DPAD_LEFT], [])
@@ -412,6 +420,7 @@ func open_title() -> void:
 	horde.waves = false
 	horde.frozen = false
 	horde.reset()
+	perks.reset()
 	props.reset()
 	coins.reset()
 	player.god = false
@@ -443,6 +452,7 @@ func start(m: String) -> void:
 	horde.waves = m == "evil"
 	horde.frozen = false
 	horde.reset()
+	perks.reset()
 	props.reset()
 	coins.reset()
 	slow_forced = false
@@ -486,6 +496,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if mode == "umod" and e.is_action_pressed("umod"):
 		umod.toggle()
+		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("item") and mode == "evil":
+		perks.use_item()
 		get_viewport().set_input_as_handled()
 		return
 	if e.is_action_pressed("slot_1"):
@@ -588,6 +602,7 @@ func _process(delta: float) -> void:
 		if death_t <= 0.0:
 			hud.hide_death()
 			horde.reset()
+			perks.reset()
 			props.reset()
 			coins.reset()
 			respawn()

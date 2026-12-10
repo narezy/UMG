@@ -10,7 +10,7 @@ const KEYS := {
 	"Space": ["jump", MOVE], "Ctrl": ["slide", MOVE], "C": ["slide", MOVE], "Shift": ["dash", MOVE],
 	"Q": ["hook L", TOOL], "E": ["hook R", TOOL], "G": ["coin", TOOL],
 	"F": ["kick", COMBAT], "1": ["gun", COMBAT], "2": ["hands", COMBAT], "3": ["grav gun", COMBAT],
-	"R": ["inspect", OTHER], "V": ["camera", OTHER], "Tab": ["umod", OTHER], "Esc": ["pause", OTHER], "F11": ["fullscreen", OTHER],
+	"R": ["inspect", OTHER], "X": ["item", TOOL], "V": ["camera", OTHER], "Tab": ["umod", OTHER], "Esc": ["pause", OTHER], "F11": ["fullscreen", OTHER],
 }
 const ROWS := [
 	[["Esc", 1.0], ["", 0.5], ["1", 1.0], ["2", 1.0], ["3", 1.0], ["4", 1.0], ["5", 1.0], ["", 0.5], ["F11", 1.0]],
@@ -173,7 +173,7 @@ func _gamepad() -> void:
 	_callout(Vector2(lt.position.x, lt.get_center().y), Vector2(lx, c.y - 150), "LT", "hook R", TOOL)
 	_callout(Vector2(lb.position.x, lb.get_center().y), Vector2(lx, c.y - 100), "LB", "hook L", TOOL)
 	_callout(back, Vector2(lx, c.y - 50), "back", "umod menu", OTHER)
-	_callout(ls, Vector2(lx, c.y), "left stick", "move", MOVE)
+	_callout(ls, Vector2(lx, c.y), "left stick", "move · click: item", MOVE)
 	_callout(dp, Vector2(lx, c.y + 50), "d-pad", "up coin · down inspect", TOOL)
 	_callout(dp + Vector2(0, 20), Vector2(lx, c.y + 100), "d-pad", "left gun · right hands", COMBAT)
 	_callout(Vector2(rt.end.x, rt.get_center().y), Vector2(rx, c.y - 150), "RT", "shoot · punch", COMBAT)

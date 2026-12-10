@@ -37,6 +37,7 @@ var coins: Node3D
 var flyers: Array[Enemy] = []
 var bowl_t := 0.0
 var waves := true
+var boom_mul := 1.0
 var frozen := false
 var boss: Enemy
 var hurt_wave := false
@@ -361,6 +362,7 @@ func home_run(e: Enemy, dist: float) -> void:
 
 
 func explode(pos: Vector3, radius: float, power: float, pdmg := 0.0) -> int:
+	radius *= boom_mul
 	var kills := 0
 	fx.explosion(pos, radius)
 	boomed.emit()

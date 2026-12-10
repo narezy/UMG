@@ -14,7 +14,7 @@ signal dual_hooked
 
 const Avatar := preload("res://avatar.gd")
 
-const RUN_SPEED := 14.0
+var RUN_SPEED := 14.0
 const CROUCH_SPEED := 4.5
 const GROUND_ACCEL := 90.0
 const STOP_DECEL := 70.0
@@ -26,7 +26,7 @@ const GROUND_TURN := 6.5
 const GRAVITY := 34.0
 const JUMP_V := 11.5
 const AIR_JUMP_V := 11.0
-const MAX_AIR_JUMPS := 2
+var MAX_AIR_JUMPS := 2
 const COYOTE := 0.12
 const JUMP_BUFFER := 0.14
 const BHOP_GRACE := 0.15
@@ -55,7 +55,7 @@ const DASH_TIME := 0.15
 const DASH_EXIT := 20.0
 const DASH_JUMP_SPEED := 26.0
 const DASH_JUMP_V := 8.5
-const STAMINA_MAX := 3.0
+var STAMINA_MAX := 3.0
 const STAMINA_REGEN := 1.25
 
 const WALL_RAY := 1.15
@@ -81,7 +81,7 @@ const STEP_H := 0.72
 const EYE_STAND := 1.62
 const EYE_CROUCH := 0.8
 const PAD_LOOK := 3.2
-const HP_MAX := 100.0
+var HP_MAX := 100.0
 const REGEN_DELAY := 3.0
 const REGEN := 22.0
 const CAM_DIST := 3.4
@@ -95,6 +95,7 @@ var pad_sens := 1.0
 var base_fov := 95.0
 var input_enabled := true
 var god := false
+var perks: Node
 var vr := false
 var gorilla_grip := false
 var gorilla_mode := false
@@ -229,12 +230,17 @@ func respawn(pos: Vector3, yaw: float) -> void:
 func hurt(amount: float, push: Vector3) -> void:
 	if dead or god:
 		return
+	if perks and perks.block_hit():
+		impulse += push * 0.5
+		return
 	hp -= amount
 	hurt_t = 0.0
 	impulse += push
 	shake = maxf(shake, 0.25)
 	roll_kick += randf_range(-1.0, 1.0) * deg_to_rad(6.0)
 	hurt_taken.emit(amount)
+	if hp <= 0.0 and perks and perks.revive():
+		return
 	if hp <= 0.0:
 		hp = 0.0
 		dead = true

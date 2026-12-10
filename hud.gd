@@ -449,7 +449,7 @@ func _process(delta: float) -> void:
 	click.visible = not main.touch and not main.vr_on and main.mode != "title" and not main.umod.opened and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not get_tree().paused
 	best_cd -= delta
 	var hp: float = player.hp
-	hp_fill.size.x = 260.0 * hp / 100.0
+	hp_fill.size.x = 260.0 * clampf(hp / player.HP_MAX, 0.0, 1.0)
 	hp_fill.color = Color(1.0, 0.3, 0.25).lerp(Color(0.4, 1.0, 0.45), clampf((hp - 20.0) / 50.0, 0.0, 1.0))
 	hp_label.text = "INF" if player.god else str(ceili(hp))
 	shown_score = lerpf(shown_score, float(horde.score), 1.0 - exp(-10.0 * delta))

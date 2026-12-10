@@ -13,17 +13,17 @@ signal grav_used(punt: bool)
 signal tool_changed(t: String)
 signal inspected
 
-const RATE := 0.105
+var RATE := 0.105
 const RANGE := 400.0
 const SPREAD := 0.009
 const ALT_CD := 0.85
-const PELLETS := 11
+var PELLETS := 11
 const ALT_SPREAD := 0.065
-const ALT_PUSH := 17.0
+var ALT_PUSH := 17.0
 const VM_POS := Vector3(0.24, -0.21, -0.42)
-const KICK_CD := 0.42
-const KICK_POWER := 30.0
-const HOOK_RANGE := 90.0
+var KICK_CD := 0.42
+var KICK_POWER := 30.0
+var HOOK_RANGE := 90.0
 const HOOK_CD := 0.2
 const GRAV_RANGE := 36.0
 const GRAV_PUNT_RANGE := 20.0
@@ -76,6 +76,7 @@ var held_prev_grav := 1.0
 var touch_mode := false
 var aim_node: Node3D
 var vm_base := VM_POS
+var perks: Node
 var wall_k := 0.0
 var hook_node: Node3D
 var vr_hand_r: Node3D
@@ -910,9 +911,12 @@ func fire(alt: bool) -> void:
 		shot.emit(alt)
 		return
 	var from := muzzle()
-	var n := PELLETS if alt else 1
-	var spread := ALT_SPREAD if alt else SPREAD
+	var special: String = perks.ammo_for(alt) if perks else ""
+	var slug := special == "slug"
+	var n := (1 if slug else PELLETS) if alt else 1
+	var spread := (0.0 if slug else ALT_SPREAD) if alt else SPREAD
 	var hits := {}
+	var last_end := origin + fwd * RANGE
 	for i in n:
 		var dir := (fwd + ab.x * randfn(0.0, spread) + ab.y * randfn(0.0, spread)).normalized()
 		var q := PhysicsRayQueryParameters3D.create(origin, origin + dir * RANGE, 1 | 2 | 16, [player.get_rid()])
@@ -926,8 +930,8 @@ func fire(alt: bool) -> void:
 				if not hits.has(col):
 					hits[col] = {"dmg": 0.0, "push": Vector3.ZERO, "head": false}
 				var h: Dictionary = hits[col]
-				h.dmg += 2.0 if head else 1.0
-				h.push += dir * (2.3 if alt else 1.5)
+				h.dmg += (2.0 if head else 1.0) * (8.0 if slug else 1.0)
+				h.push += dir * (40.0 if slug else (2.3 if alt else 1.5))
 				h.head = h.head or head
 				fx.burst(end, Color(0.9, 0.12, 0.1), 6, 6.0, 0.09, 0.4)
 			elif col.has_method("poke"):
@@ -935,7 +939,9 @@ func fire(alt: bool) -> void:
 				fx.burst(end, sc_col, 3, 5.0, 0.06, 0.25)
 			else:
 				fx.burst(end, sc_col, 3 if not alt else 2, 5.0, 0.06, 0.25)
-		if not alt or i % 3 == 0:
+		if i == 0:
+			last_end = end
+		if not alt or i % 3 == 0 or slug:
 			if is_dart:
 				fx.dart(from, end, tc)
 			else:
@@ -949,6 +955,8 @@ func fire(alt: bool) -> void:
 			push += Vector3.UP * 2.5 * minf(h.dmg, 5.0)
 		var kill: bool = col.hit(h.dmg, push, h.head, "shotgun" if alt else "shot")
 		hit.emit(kill, h.head)
+	if perks and (special != "" or perks.chain) and not alt:
+		perks.after_shot(special, last_end, hits.keys(), from)
 	fx.flash(from, alt, tc)
 	aim_t = 0.0
 	if alt:

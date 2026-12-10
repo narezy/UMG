@@ -60,6 +60,8 @@ func _layout() -> void:
 		buttons["hook_l"] = [Vector2(vs.x - 98.0, vs.y - 230.0), 42.0, "L-HOOK"]
 	else:
 		buttons["kick"] = [Vector2(vs.x - 98.0, vs.y - 230.0), 42.0, "KICK"]
+	if editing or (main != null and main.perks != null and main.perks.item != ""):
+		buttons["item"] = [Vector2(vs.x - 322.0, vs.y - 282.0), 34.0, "ITEM"]
 	if editing or (main != null and main.mode == "umod"):
 		buttons["umod"] = [Vector2(262.0, 96.0), 32.0, "UMOD"]
 	for action: String in buttons:

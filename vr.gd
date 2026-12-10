@@ -6,7 +6,7 @@ const BIND := {
 	"jump": ["r", "ax_button"], "dash": ["r", "by_button"], "crouch": ["l", "grip"],
 	"swap": ["l", "ax_button"], "umod": ["l", "by_button"],
 	"shoot": ["r", "trigger"], "alt": ["r", "grip"], "hook": ["l", "trigger"],
-	"coin": ["r", "primary_click"], "pause": ["l", "menu_button"],
+	"coin": ["r", "primary_click"], "pause": ["l", "menu_button"], "item": ["l", "primary_click"],
 }
 const PANEL := Vector2(1.6, 0.9)
 const TURN := 2.6
@@ -141,7 +141,7 @@ func setup() -> void:
 	ui.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	ui.process_mode = Node.PROCESS_MODE_ALWAYS
 	main.add_child(ui)
-	for n: Node in [main.hud, main.menu, main.title, main.umod]:
+	for n: Node in [main.hud, main.menu, main.title, main.umod, main.perks.layer]:
 		n.reparent(ui)
 	main.hud.bubbles.visible = false
 	panel = MeshInstance3D.new()
@@ -220,7 +220,7 @@ func reset_followers() -> void:
 
 
 func _menu() -> bool:
-	return main.mode == "title" or main.menu.box.visible or main.umod.opened
+	return main.mode == "title" or main.menu.box.visible or main.umod.opened or main.perks.open
 
 
 func _btn(hand: XRController3D, input: String) -> bool:
