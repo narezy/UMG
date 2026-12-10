@@ -77,6 +77,7 @@ func _ready() -> void:
 	_button(col, "quit", func() -> void: main.quit(), Color(1, 1, 1, 0.7))
 	_build_ach()
 	_build_tip()
+	_build_links()
 	_build_skins()
 
 
@@ -324,6 +325,46 @@ func _show_skins() -> void:
 	_refresh_skins()
 	skins_panel.visible = true
 	skins_roll.grab_focus() if not skins_roll.disabled else skins_back.grab_focus()
+
+
+func _build_links() -> void:
+	var row := HBoxContainer.new()
+	row.anchor_left = 1.0
+	row.anchor_right = 1.0
+	row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	row.offset_right = -40.0
+	row.offset_top = 34.0
+	row.add_theme_constant_override("separation", 14)
+	root.add_child(row)
+	var tg := UI.button(Button.new(), UI.SKY, 20)
+	tg.text = "telegram"
+	tg.pressed.connect(func() -> void: OS.shell_open("https://t.me/umggame"))
+	row.add_child(tg)
+	var dc := UI.button(Button.new(), UI.PURPLE, 20)
+	dc.text = "discord"
+	dc.pressed.connect(func() -> void: _toast(dc, "no discord yet sorry :p"))
+	row.add_child(dc)
+	var gh := UI.button(Button.new(), UI.GREEN, 20)
+	gh.text = "github"
+	gh.pressed.connect(func() -> void: OS.shell_open("https://github.com/narezy/UMG"))
+	row.add_child(gh)
+
+
+func _toast(near: Control, text: String) -> void:
+	var note := PanelContainer.new()
+	note.add_theme_stylebox_override("panel", UI.sticker(UI.YELLOW, 10.0, 8))
+	note.add_child(UI.pen(text, 20))
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(note)
+	note.reset_size()
+	note.global_position = near.global_position + Vector2(near.size.x * 0.5 - note.size.x * 0.5, near.size.y + 16.0)
+	note.pivot_offset = note.size * 0.5
+	note.rotation_degrees = randf_range(-4.0, 4.0)
+	UI.pop_in(note)
+	var tw := note.create_tween()
+	tw.tween_interval(1.8)
+	tw.tween_property(note, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(note.queue_free)
 
 
 func _build_tip() -> void:
