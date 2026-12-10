@@ -12,11 +12,13 @@ const Props := preload("res://props.gd")
 const Music := preload("res://music.gd")
 const Coins := preload("res://coins.gd")
 const Ach := preload("res://ach.gd")
+const Skins := preload("res://skins.gd")
 const Title := preload("res://title.gd")
 const Tutorial := preload("res://tutorial.gd")
 const Umod := preload("res://umod.gd")
 const Touch := preload("res://touch.gd")
 const Vr := preload("res://vr.gd")
+const Look := preload("res://look.gd")
 const POST := preload("res://post.gdshader")
 const SPAWN := Vector3(0.0, 0.5, 0.0)
 const CFG_PATH := "user://settings.cfg"
@@ -25,14 +27,15 @@ const PS1_HEIGHT := 360.0
 
 var settings := {
 	"sens": 1.0, "pad": 1.0, "fov": 95.0, "volume": 0.8, "fullscreen": false,
-	"ps1": true, "third": false, "music": 0.6, "touch": {},
+	"ps1": true, "third": false, "music": 0.6, "gorilla": true, "touch": {},
 }
 var mode := "title"
 var slow_forced := false
 var life_parries := 0
 var best := 0.0
 var best_score := 0
-var view: SubViewport
+var view: Viewport
+var scene: Node
 var screen: TextureRect
 var env: Environment
 var sun: DirectionalLight3D
@@ -48,6 +51,7 @@ var hud: Hud
 var menu: Menu
 var sfx: Sfx
 var ach: Ach
+var skins: Skins
 var title: Title
 var tutorial: Tutorial
 var umod: Umod
@@ -80,6 +84,8 @@ static func xr_runtime() -> String:
 
 func _ready() -> void:
 	var xri := XRServer.find_interface("OpenXR")
+	if xri and not xri.is_initialized() and (OS.has_feature("pico") or ProjectSettings.get_setting("xr/openxr/enabled", false)):
+		xri.initialize()
 	vr_on = xri != null and xri.is_initialized()
 	if not vr_on and "--xr-mode" in OS.get_cmdline_args() and not "retry" in OS.get_cmdline_user_args():
 		var rt := xr_runtime()
@@ -90,51 +96,64 @@ func _ready() -> void:
 			return
 	_inputs()
 	_load()
-	view = SubViewport.new()
-	view.own_world_3d = true
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	view.audio_listener_enable_3d = true
-	add_child(view)
-	var layer := CanvasLayer.new()
-	layer.layer = -1
-	add_child(layer)
-	screen = TextureRect.new()
-	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
-	screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	screen.stretch_mode = TextureRect.STRETCH_SCALE
-	screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.texture = view.get_texture()
-	var pm := ShaderMaterial.new()
-	pm.shader = POST
-	screen.material = pm
-	layer.add_child(screen)
+	if vr_on and OS.has_feature("mobile"):
+		Engine.physics_ticks_per_second = 72
+		Engine.max_physics_steps_per_frame = 2
+		view = get_viewport()
+		view.audio_listener_enable_3d = true
+		scene = Node3D.new()
+		add_child(scene)
+	else:
+		var sv := SubViewport.new()
+		sv.own_world_3d = true
+		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		sv.audio_listener_enable_3d = true
+		add_child(sv)
+		view = sv
+		scene = sv
+		var layer := CanvasLayer.new()
+		layer.layer = -1
+		add_child(layer)
+		screen = TextureRect.new()
+		screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+		screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		screen.stretch_mode = TextureRect.STRETCH_SCALE
+		screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		screen.texture = sv.get_texture()
+		var pm := ShaderMaterial.new()
+		pm.shader = POST
+		screen.material = pm
+		layer.add_child(screen)
 	_environment()
 	title_cam = Camera3D.new()
 	title_cam.fov = 75.0
 	title_cam.far = 2500.0
-	view.add_child(title_cam)
+	scene.add_child(title_cam)
 	world = World.new()
-	view.add_child(world)
+	scene.add_child(world)
 	world.build()
 	fx = Fx.new()
-	view.add_child(fx)
+	if vr_on and OS.has_feature("mobile"):
+		fx.max_gibs = 20
+	scene.add_child(fx)
 	player = Player.new()
-	view.add_child(player)
+	scene.add_child(player)
 	fx.blob(player, 1.3)
 	gun = Gun.new()
 	gun.player = player
 	gun.fx = fx
+	gun.world = world
 	player.add_child(gun)
 	horde = Horde.new()
 	horde.player = player
 	horde.fx = fx
-	view.add_child(horde)
+	scene.add_child(horde)
 	gun.horde = horde
 	props = Props.new()
 	props.horde = horde
 	horde.props = props
-	view.add_child(props)
+	scene.add_child(props)
 	props.build()
 	props.spawn(world.prop_spots)
 	coins = Coins.new()
@@ -143,12 +162,23 @@ func _ready() -> void:
 	coins.horde = horde
 	coins.props = props
 	coins.bank = bank
-	view.add_child(coins)
+	scene.add_child(coins)
 	coins.build(world.coin_spots)
 	gun.coins = coins
 	horde.coins = coins
 	ach = Ach.new()
+	ach.main = self
 	add_child(ach)
+	skins = Skins.new()
+	add_child(skins)
+	gun.apply_skin(skins.current())
+	skins.changed.connect(gun.apply_skin)
+	skins.unlocked_skin.connect(func(_s: Dictionary) -> void:
+		ach.unlock("dripped")
+		if skins.all_owned():
+			ach.unlock("wardrobe")
+		hud.coin(coins.bank)
+		save())
 	sfx = Sfx.new()
 	sfx.player = player
 	sfx.gun = gun
@@ -175,7 +205,7 @@ func _ready() -> void:
 	title = Title.new()
 	title.main = self
 	add_child(title)
-	if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available():
+	if not vr_on and not OS.has_feature("pico") and (OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()):
 		touch = Touch.new()
 		touch.main = self
 		touch.player = player
@@ -242,14 +272,8 @@ func _ready() -> void:
 	player.hurt_taken.connect(func(_a: float) -> void:
 		aberr = maxf(aberr, 0.7)
 		screen_flash(Color(1.0, 0.1, 0.05), 0.22))
-	player.slam_landed.connect(func(pw: float) -> void:
-		fx.dust(player.global_position, 3.0 + pw * 0.6)
-		if pw > 5.0:
-			impact(45)
-			aberr = maxf(aberr, 0.8)
-		tutorial.event("slam"))
 	player.landed.connect(func(imp: float) -> void:
-		if imp > 22.0 and not player.slamming:
+		if imp > 22.0:
 			fx.dust(player.global_position, 2.0 + imp * 0.05))
 	player.dashed.connect(func() -> void:
 		aberr = maxf(aberr, 0.5)
@@ -262,6 +286,10 @@ func _ready() -> void:
 	player.hooked.connect(func() -> void:
 		fx.burst(player.hook_point, Color(0.4, 0.95, 1.0), 12, 7.0, 0.1, 0.3)
 		tutorial.event("hook"))
+	player.dual_hooked.connect(func() -> void:
+		ach.unlock("spider")
+		aberr = maxf(aberr, 0.55)
+		tutorial.event("hand"))
 	get_viewport().size_changed.connect(_resize)
 	_apply()
 	open_title()
@@ -280,16 +308,18 @@ func _inputs() -> void:
 	_act("jump", [KEY_SPACE], [JOY_BUTTON_A], [])
 	_act("crouch", [KEY_CTRL, KEY_C], [JOY_BUTTON_B], [])
 	_act("dash", [KEY_SHIFT], [JOY_BUTTON_X], [])
-	_act("slam", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
 	_act("shoot", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]], [] if mobile else [MOUSE_BUTTON_LEFT])
 	_act("alt", [], [JOY_BUTTON_RIGHT_SHOULDER], [], [] if mobile else [MOUSE_BUTTON_RIGHT])
 	_act("hook", [KEY_E], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], [] if mobile else [MOUSE_BUTTON_XBUTTON1])
+	_act("hook_l", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
 	_act("kick", [KEY_F], [JOY_BUTTON_RIGHT_STICK], [], [] if mobile else [MOUSE_BUTTON_XBUTTON2])
 	_act("coin", [KEY_G], [JOY_BUTTON_DPAD_UP], [], [] if mobile else [MOUSE_BUTTON_MIDDLE])
+	_act("inspect", [KEY_R], [JOY_BUTTON_DPAD_DOWN], [])
 	_act("view", [KEY_V], [JOY_BUTTON_Y], [])
 	_act("umod", [KEY_TAB], [JOY_BUTTON_BACK], [])
 	_act("slot_1", [KEY_1], [JOY_BUTTON_DPAD_LEFT], [])
 	_act("slot_2", [KEY_2], [JOY_BUTTON_DPAD_RIGHT], [])
+	_act("slot_3", [KEY_3], [], [])
 	_act("swap", [], [], [])
 	_act("pause", [KEY_ESCAPE], [JOY_BUTTON_START], [])
 	_act("fullscreen", [KEY_F11], [], [])
@@ -345,24 +375,30 @@ func _environment() -> void:
 	env.glow_hdr_threshold = 1.2
 	var we := WorldEnvironment.new()
 	we.environment = env
-	view.add_child(we)
+	scene.add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.rotation = Vector3(deg_to_rad(-52.0), deg_to_rad(32.0), 0.0)
 	sun.light_energy = 1.15
 	sun.directional_shadow_max_distance = 180.0
-	view.add_child(sun)
+	scene.add_child(sun)
 
 
 func _resize() -> void:
+	if vr_on:
+		RenderingServer.global_shader_parameter_set("ps1_res", Vector2(780.0, 780.0))
+		return
 	var ws := Vector2(get_window().size)
 	if ws.y < 1.0:
 		return
+	var sv := view as SubViewport
+	if sv == null:
+		return
 	if settings.ps1:
 		var h := PS1_HEIGHT
-		view.size = Vector2i(roundi(h * ws.x / ws.y), int(h))
+		sv.size = Vector2i(roundi(h * ws.x / ws.y), int(h))
 	else:
-		view.size = Vector2i(ws)
-	RenderingServer.global_shader_parameter_set("ps1_res", Vector2(view.size))
+		sv.size = Vector2i(ws)
+	RenderingServer.global_shader_parameter_set("ps1_res", Vector2(sv.size))
 
 
 func open_title() -> void:
@@ -431,10 +467,15 @@ func start(m: String) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if mode == "title":
-		if e.is_action_pressed("pause") and title.ach_panel.visible:
-			title.ach_panel.visible = false
-			title.ach_btn.grab_focus()
-			get_viewport().set_input_as_handled()
+		if e.is_action_pressed("pause"):
+			if title.ach_panel.visible:
+				title.ach_panel.visible = false
+				title.ach_btn.grab_focus()
+				get_viewport().set_input_as_handled()
+			elif title.skins_panel.visible:
+				title.skins_panel.visible = false
+				title.skins_btn.grab_focus()
+				get_viewport().set_input_as_handled()
 		elif e.is_action_pressed("fullscreen"):
 			set_setting("fullscreen", not settings.fullscreen)
 		return
@@ -443,23 +484,26 @@ func _unhandled_input(e: InputEvent) -> void:
 			umod.close()
 			get_viewport().set_input_as_handled()
 		return
-	if mode == "umod":
-		if e.is_action_pressed("umod"):
-			umod.toggle()
-			get_viewport().set_input_as_handled()
-			return
-		elif e.is_action_pressed("slot_1"):
-			gun.set_tool("gun")
-			get_viewport().set_input_as_handled()
-			return
-		elif e.is_action_pressed("slot_2"):
-			gun.set_tool("grav")
-			get_viewport().set_input_as_handled()
-			return
-		elif e.is_action_pressed("swap"):
-			gun.set_tool("grav" if gun.tool == "gun" else "gun")
-			get_viewport().set_input_as_handled()
-			return
+	if mode == "umod" and e.is_action_pressed("umod"):
+		umod.toggle()
+		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("slot_1"):
+		gun.set_tool("gun")
+		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("slot_2"):
+		gun.set_tool("hand")
+		get_viewport().set_input_as_handled()
+		return
+	if mode == "umod" and e.is_action_pressed("slot_3"):
+		gun.set_tool("grav")
+		get_viewport().set_input_as_handled()
+		return
+	if e.is_action_pressed("swap"):
+		gun.cycle_tool(mode == "umod")
+		get_viewport().set_input_as_handled()
+		return
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if e is InputEventMouseMotion:
 		if captured and not touch:
@@ -471,8 +515,12 @@ func _unhandled_input(e: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			get_viewport().set_input_as_handled()
 			return
-		if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN or mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			player.jump_queued = true
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			gun.cycle_tool(mode == "umod", -1)
+			get_viewport().set_input_as_handled()
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			gun.cycle_tool(mode == "umod", 1)
+			get_viewport().set_input_as_handled()
 	if e.is_action_pressed("pause"):
 		menu.open()
 		get_viewport().set_input_as_handled()
@@ -495,6 +543,8 @@ func _notification(what: int) -> void:
 		elif mode == "title":
 			if title.ach_panel.visible:
 				title.ach_panel.visible = false
+			elif title.skins_panel.visible:
+				title.skins_panel.visible = false
 			else:
 				quit()
 		elif menu:
@@ -507,8 +557,8 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	var ts := 0.35 if slow_forced else 1.0
 	if now < slow_until:
-		ts = minf(ts, 0.3)
-	if now < stop_until:
+		ts = minf(ts, 0.55 if vr_on else 0.3)
+	if now < stop_until and not vr_on:
 		ts = 0.05
 	Engine.time_scale = ts
 	_post(now)
@@ -617,6 +667,12 @@ func _post(now: int) -> void:
 		env.fog_enabled = not sil
 		env.glow_enabled = not sil
 		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if sil else Environment.TONE_MAPPER_FILMIC
+		var ov: Material = Look.sil() if sil else null
+		for n in gun.parry_nodes:
+			if is_instance_valid(n):
+				n.material_overlay = ov
+		if not sil:
+			gun.parry_nodes.clear()
 		if not sil and after_sil:
 			after_sil = false
 			screen_flash(Color(0.85, 1.0, 1.0), 0.55)
@@ -624,14 +680,15 @@ func _post(now: int) -> void:
 			impact(40)
 	flash_c.a = maxf(flash_c.a - dt * 3.5, 0.0)
 	aberr = maxf(aberr - dt * 2.5, 0.0)
-	var m := screen.material as ShaderMaterial
-	var spd := 0.0 if mode == "title" else player.velocity.length()
-	m.set_shader_parameter("speed", clampf((spd - 25.0) / 70.0, 0.0, 1.0))
-	m.set_shader_parameter("aberr", aberr)
-	m.set_shader_parameter("impact", 1.0 if now < impact_until else 0.0)
-	m.set_shader_parameter("flash", flash_c)
-	var low := 0.0 if mode == "title" else clampf((35.0 - player.hp) / 35.0, 0.0, 1.0) * 0.5
-	m.set_shader_parameter("desat", 0.75 if player.dead else low)
+	if screen != null:
+		var m := screen.material as ShaderMaterial
+		var spd := 0.0 if mode == "title" else player.velocity.length()
+		m.set_shader_parameter("speed", clampf((spd - 25.0) / 70.0, 0.0, 1.0))
+		m.set_shader_parameter("aberr", aberr)
+		m.set_shader_parameter("impact", 1.0 if now < impact_until else 0.0)
+		m.set_shader_parameter("flash", flash_c)
+		var low := 0.0 if mode == "title" else clampf((35.0 - player.hp) / 35.0, 0.0, 1.0) * 0.5
+		m.set_shader_parameter("desat", 0.75 if player.dead else low)
 	fx.update_speed(Vector3.ZERO if mode == "title" else player.velocity)
 
 
@@ -659,6 +716,8 @@ func respawn() -> void:
 	life_parries = 0
 	gun.drop_held()
 	player.respawn(SPAWN, 0.0)
+	if vr:
+		vr.reset_followers()
 	horde.clear_crumbs()
 
 
@@ -671,15 +730,33 @@ func _apply() -> void:
 	player.sens = BASE_SENS * float(settings.sens)
 	player.pad_sens = float(settings.pad)
 	player.base_fov = float(settings.fov)
-	player.set_third_person(bool(settings.third))
+	player.set_third_person(false if vr_on else bool(settings.third))
+	if vr:
+		vr.gorilla_on = bool(settings.gorilla)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(settings.volume), 0.0001)))
 	music.volume = float(settings.music)
-	var ps1 := bool(settings.ps1) and not vr_on
+	var ps1 := bool(settings.ps1)
 	RenderingServer.global_shader_parameter_set("ps1_on", 1.0 if ps1 else 0.0)
-	(screen.material as ShaderMaterial).set_shader_parameter("enabled", ps1)
-	view.msaa_3d = Viewport.MSAA_DISABLED if ps1 else Viewport.MSAA_2X
+	RenderingServer.global_shader_parameter_set("ps1_vr", 1.0 if (ps1 and vr_on) else 0.0)
+	if screen != null:
+		var sm := screen.material as ShaderMaterial
+		sm.set_shader_parameter("enabled", ps1)
+		sm.set_shader_parameter("levels", 40.0 if vr_on else 32.0)
+	view.msaa_3d = Viewport.MSAA_2X if vr_on else (Viewport.MSAA_DISABLED if ps1 else Viewport.MSAA_2X)
+	if vr_on:
+		if OS.has_feature("mobile"):
+			var xri := XRServer.find_interface("OpenXR") as OpenXRInterface
+			if xri != null:
+				xri.render_target_size_multiplier = 1.0
+		else:
+			view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			view.scaling_3d_scale = 1.0
+		if vr != null and vr.mirror != null:
+			vr.mirror.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+			vr.mirror.scaling_3d_scale = 1.0
+			vr.mirror.msaa_3d = view.msaa_3d
 	sun.shadow_enabled = not ps1
-	env.fog_density = 0.0035 if ps1 else 0.0011
+	env.fog_density = (0.0026 if vr_on else 0.0035) if ps1 else 0.0011
 	if not OS.has_feature("mobile"):
 		var wmode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != wmode:

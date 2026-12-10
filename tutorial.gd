@@ -7,10 +7,10 @@ const STEPS := [
 	["hop", "slide hop", "jump right as the slide starts. it keeps your speed and adds more", "tap jump right as the slide starts"],
 	["wallrun", "wallrun", "jump at the purple walls to the east at an angle and hold forward", "jump at the purple walls to the east at an angle"],
 	["dash", "dash", "shift to dash. three charges", "tap dash. three charges"],
-	["slam", "slam", "in the air press q to slam. jump right after landing for a big bounce", "in the air tap slam"],
-	["hook", "grappling hook", "aim at a floating cube, hold e to swing", "aim at a floating cube, hold hook"],
-	["kick", "kick", "f to kick. it sends things flying", "tap kick. it sends things flying"],
-	["shoot", "shoot", "lmb to shoot. kill that noob", "hold shoot. kill that noob"],
+	["hook", "grappling hook", "aim at a floating cube, hold e (or q) to swing", "aim at a floating cube, hold hook"],
+	["hand", "bare hands & dual hooks", "press 2 (or scroll wheel) for bare hands, then hold q and e together to double swing", "tap hand, then hold l-hook and r-hook together"],
+	["kick", "melee", "with bare hands use lmb and rmb to punch (or f to kick with blaster)", "tap l-punch/r-punch (or kick with blaster)"],
+	["shoot", "shoot", "press 1 (or scroll wheel) for blaster, lmb to shoot. kill that noob", "switch to gun, hold shoot. kill that noob"],
 	["coin", "coin trick", "g to toss a coin, then shoot it. it bounces into a head", "tap coin, then shoot it. it bounces into a head"],
 	["parry", "parry", "when a dude shows a red ! kick him right then", "when a dude shows a red ! tap kick right then"],
 	["brick", "return to sender", "kick a flying brick back at the green dude", "kick a flying brick back at the green dude"],
@@ -18,11 +18,12 @@ const STEPS := [
 ]
 
 const VR := {
-	"move": "left stick to move, right stick to turn", "jump": "A to jump", "slide": "hold X while running",
+	"move": "push off the floor with your hands to run and jump, right stick to turn", "jump": "push off the floor with your hands, or press A", "slide": "hold left grip while moving",
 	"hop": "press A right as the slide starts", "wallrun": "jump at the purple walls to the east at an angle",
-	"dash": "B to dash. three charges", "slam": "in the air press Y to slam", "hook": "point your left hand at a floating cube, hold left trigger",
-	"kick": "left grip to kick", "shoot": "right trigger to shoot. kill that noob", "coin": "click the right stick to toss a coin, then shoot it",
-	"parry": "when a dude shows a red ! press left grip right then", "brick": "kick a flying brick back at the green dude (left grip)", "done": "go have fun",
+	"dash": "B to dash. three charges", "hook": "point your left hand at a floating cube, hold left trigger",
+	"hand": "press left X for bare hand, then pull both triggers to double swing",
+	"kick": "swing either hand fast in front of you to punch", "shoot": "press left X for blaster, right trigger to shoot. kill that noob", "coin": "click the right stick to toss a coin, then shoot it",
+	"parry": "when a dude shows a red ! punch him right then", "brick": "punch a flying brick back at the green dude", "done": "go have fun",
 }
 
 var main: Node

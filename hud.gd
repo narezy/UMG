@@ -17,9 +17,9 @@ void fragment() {
 	COLOR = vec4(1.0, 1.0, 1.0, on * fade * amount * 0.32);
 }
 """
-const HINT := "wasd move  ·  space jump  ·  ctrl slide  ·  shift dash  ·  q slam  ·  lmb shoot  ·  rmb shotgun  ·  e hook (hold)  ·  f kick  ·  g toss coin, shoot it  ·  v camera  ·  esc menu"
-const VR_HINT := "A jump  ·  B dash  ·  X slide (hold)  ·  Y slam  ·  R trigger shoot  ·  R grip shotgun  ·  L trigger hook  ·  L grip kick  ·  R stick click coin  ·  R stick turn"
-const UMOD_HINT := "tab umod menu  ·  1 gun  ·  2 gravity gun (rmb grab/drop, lmb throw/punt)  ·  e hook  ·  f kick  ·  v camera  ·  esc menu"
+const HINT := "wasd move  ·  space jump  ·  ctrl slide  ·  shift dash  ·  1/2/wheel weapon  ·  q/e hooks  ·  lmb/rmb shoot or punch  ·  f kick  ·  r inspect  ·  g coin  ·  v cam  ·  esc menu"
+const VR_HINT := "push floor/walls gorilla run & climb  ·  R stick turn  ·  A jump  ·  B dash  ·  L grip slide  ·  L X swap hand  ·  triggers shoot/hooks  ·  swing hands punch/parry  ·  R stick click coin"
+const UMOD_HINT := "tab umod menu  ·  1 blaster  ·  2 bare hand  ·  3 gravity gun  ·  wheel swap  ·  q/e hooks  ·  r inspect  ·  v cam  ·  esc menu"
 const VIGNETTE := """shader_type canvas_item;
 uniform float amount = 0.0;
 void fragment() {
@@ -108,7 +108,7 @@ func _ready() -> void:
 	var title := _label("untitled momentum game", 22)
 	title.position = Vector2(18.0, 12.0)
 	root.add_child(title)
-	var ver := _label("v0.3", 14, Color(1, 1, 1, 0.6))
+	var ver := _label("v0.4", 14, Color(1, 1, 1, 0.6))
 	ver.position = Vector2(20.0, 40.0)
 	root.add_child(ver)
 
@@ -327,33 +327,25 @@ func _ready() -> void:
 
 	ach_box = PanelContainer.new()
 	var asb := StyleBoxFlat.new()
-	asb.bg_color = Color(0.1, 0.1, 0.14, 0.94)
-	asb.border_color = Color(1.0, 0.82, 0.25)
-	asb.set_border_width_all(3)
-	asb.set_corner_radius_all(12)
-	asb.set_content_margin_all(14)
+	asb.bg_color = Color(0.05, 0.05, 0.07, 0.82)
+	asb.border_color = Color(1.0, 0.85, 0.3)
+	asb.border_width_left = 4
+	asb.content_margin_left = 12
+	asb.content_margin_right = 14
+	asb.content_margin_top = 8
+	asb.content_margin_bottom = 8
 	ach_box.add_theme_stylebox_override("panel", asb)
-	ach_box.anchor_left = 0.5
-	ach_box.anchor_right = 0.5
-	ach_box.offset_left = -210.0
-	ach_box.offset_right = 210.0
-	ach_box.offset_top = 148.0
 	ach_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ach_box.modulate.a = 0.0
 	ach_box.visible = false
 	root.add_child(ach_box)
 	var av := VBoxContainer.new()
-	av.add_theme_constant_override("separation", 1)
+	av.add_theme_constant_override("separation", 0)
 	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ach_box.add_child(av)
-	var ah := _label("achievement unlocked", 14, Color(1.0, 0.85, 0.3))
-	ah.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	av.add_child(ah)
-	ach_title = _label("", 26, Color.WHITE)
-	ach_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ach_title = _label("", 20, Color(1.0, 0.85, 0.3))
 	av.add_child(ach_title)
-	ach_desc = _label("", 16, Color(1, 1, 1, 0.8))
-	ach_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ach_desc = _label("", 14, Color(1, 1, 1, 0.85))
 	av.add_child(ach_desc)
 
 	banner = _label("", 72)
@@ -464,19 +456,25 @@ func _process(delta: float) -> void:
 	score_label.text = str(roundi(shown_score))
 	combo_label.text = ("x%.2f" % horde.combo).trim_suffix("0").trim_suffix("0").trim_suffix(".") if horde.combo > 1.01 else ""
 	if main.mode == "umod":
-		wave_label.text = "umod" if main.touch else "umod  ·  tab menu"
-		tool_label.visible = true
-		tool_label.text = "gravity gun [2]" if gun.tool == "grav" else "gun [1]"
-		tool_label.add_theme_color_override("font_color", Color(1.0, 0.68, 0.2) if gun.tool == "grav" else Color(1, 1, 1, 0.75))
+		wave_label.text = "umod" if main.touch else ("umod  ·  Y menu" if main.vr_on else "umod  ·  tab menu")
 	elif main.mode == "tutorial":
 		wave_label.text = "tutorial"
-		tool_label.visible = false
 	elif horde.waves:
 		wave_label.text = ("wave %d  ·  %d left" % [horde.wave, horde.left()]) if horde.fighting else "next wave soon"
-		tool_label.visible = false
 	else:
 		wave_label.text = "sandbox"
-		tool_label.visible = false
+	tool_label.visible = true
+	var keys: bool = not main.touch and not main.vr_on
+	if gun.tool == "grav":
+		tool_label.text = "gravity gun [3]" if keys else "gravity gun"
+		tool_label.add_theme_color_override("font_color", Color(1.0, 0.68, 0.2))
+	elif gun.tool == "hand":
+		tool_label.text = "bare hand [2]" if keys else "bare hand"
+		tool_label.add_theme_color_override("font_color", Color(0.45, 0.95, 1.0))
+	else:
+		var gname: String = gun.skin.name if gun.skin.id != "classic" else "blaster"
+		tool_label.text = (gname + " [1]") if keys else gname
+		tool_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.78))
 	var b: Object = horde.boss
 	boss_box.visible = b != null and is_instance_valid(b) and not b.dead
 	if boss_box.visible:
@@ -644,12 +642,46 @@ func _next_ach() -> void:
 	ach_title.text = a[0]
 	ach_desc.text = a[1]
 	ach_box.visible = true
+	ach_box.reset_size()
+	var w := maxf(ach_box.get_combined_minimum_size().x, 220.0)
+	var h := maxf(ach_box.get_combined_minimum_size().y, 52.0)
+	var mobile: bool = main.touch != null
+	if mobile:
+		ach_box.anchor_left = 0.0
+		ach_box.anchor_right = 0.0
+		ach_box.anchor_top = 0.0
+		ach_box.anchor_bottom = 0.0
+		ach_box.offset_top = 142.0
+		ach_box.offset_bottom = 142.0 + h
+		ach_box.offset_left = -w - 20.0
+		ach_box.offset_right = -20.0
+	else:
+		ach_box.anchor_left = 1.0
+		ach_box.anchor_right = 1.0
+		ach_box.anchor_top = 1.0
+		ach_box.anchor_bottom = 1.0
+		ach_box.offset_top = -46.0 - h
+		ach_box.offset_bottom = -46.0
+		ach_box.offset_left = 20.0
+		ach_box.offset_right = 20.0 + w
 	ach_box.modulate.a = 0.0
 	var tw := ach_box.create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.tween_property(ach_box, "modulate:a", 1.0, 0.2)
-	tw.tween_interval(3.0)
-	tw.tween_property(ach_box, "modulate:a", 0.0, 0.35)
+	var target_l := 18.0 if mobile else (-w - 20.0)
+	var target_r := (18.0 + w) if mobile else -20.0
+	var exit_l := (-w - 20.0) if mobile else 20.0
+	var exit_r := -20.0 if mobile else (20.0 + w)
+	tw.set_parallel(true)
+	tw.tween_property(ach_box, "modulate:a", 1.0, 0.16)
+	tw.tween_property(ach_box, "offset_left", target_l, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ach_box, "offset_right", target_r, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.set_parallel(false)
+	tw.tween_interval(2.6)
+	tw.set_parallel(true)
+	tw.tween_property(ach_box, "modulate:a", 0.0, 0.25)
+	tw.tween_property(ach_box, "offset_left", exit_l, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(ach_box, "offset_right", exit_r, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.set_parallel(false)
 	tw.tween_callback(_next_ach)
 
 

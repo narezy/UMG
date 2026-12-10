@@ -3,6 +3,7 @@ extends Node3D
 const Look := preload("res://look.gd")
 const MAX_GIBS := 90
 
+var max_gibs := MAX_GIBS
 var gibs: Array[RigidBody3D] = []
 var spark_mat: StandardMaterial3D
 var blob_tex: ImageTexture
@@ -54,23 +55,57 @@ func _look_basis(dir: Vector3) -> Basis:
 	return Basis.looking_at(dir, up)
 
 
-func tracer(a: Vector3, b: Vector3, big: bool) -> void:
+func tracer(a: Vector3, b: Vector3, big: bool, col := Color(-1, 0, 0), custom_w := 0.0) -> void:
 	var d := b - a
 	if d.length() < 0.05:
 		return
-	var w := 0.07 if big else 0.045
+	var w := custom_w if custom_w > 0.0 else (0.07 if big else 0.045)
+	var c := col if col.r >= 0.0 else (Color(1.0, 0.85, 0.35) if not big else Color(1.0, 0.55, 0.25))
 	var m := BoxMesh.new()
 	m.size = Vector3(w, w, d.length())
-	var mi := _glow_mesh(m, Color(1.0, 0.85, 0.35) if not big else Color(1.0, 0.55, 0.25), 3.0)
+	var mi := _glow_mesh(m, c, 3.0)
 	mi.global_transform = Transform3D(_look_basis(d), (a + b) * 0.5)
 	var tw := mi.create_tween()
 	tw.tween_property(mi, "scale", Vector3(0.0, 0.0, 1.0), 0.09 if not big else 0.16)
 	tw.tween_callback(mi.queue_free)
 
 
-func flash(pos: Vector3, big: bool) -> void:
+func dart(a: Vector3, b: Vector3, c: Color) -> void:
+	var d := b - a
+	var dist := d.length()
+	if dist < 0.1:
+		return
+	var root := Node3D.new()
+	add_child(root)
+	var body := BoxMesh.new()
+	body.size = Vector3(0.08, 0.08, 0.36)
+	var mb := MeshInstance3D.new()
+	mb.mesh = body
+	mb.material_override = Look.flat()
+	mb.layers = 2
+	root.add_child(mb)
+	Look.paint(mb, c, 0.8)
+	var tip := BoxMesh.new()
+	tip.size = Vector3(0.095, 0.095, 0.1)
+	var mt := MeshInstance3D.new()
+	mt.mesh = tip
+	mt.position = Vector3(0, 0, -0.21)
+	mt.material_override = Look.flat()
+	mt.layers = 2
+	root.add_child(mt)
+	Look.paint(mt, Color(0.18, 0.55, 1.0), 1.2)
+	root.global_transform = Transform3D(_look_basis(d), a)
+	var dur := clampf(dist / 130.0, 0.04, 0.22)
+	var tw := root.create_tween()
+	tw.tween_property(root, "global_position", b, dur)
+	tw.parallel().tween_property(mb, "rotation:z", TAU * 2.0, dur)
+	tw.tween_callback(root.queue_free)
+
+
+func flash(pos: Vector3, big: bool, col := Color(-1, 0, 0)) -> void:
+	var fc := col if col.r >= 0.0 else Color(1.0, 0.85, 0.45)
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.75, 0.4)
+	l.light_color = fc
 	l.light_energy = 7.0 if big else 4.0
 	l.omni_range = 12.0 if big else 7.0
 	add_child(l)
@@ -80,7 +115,7 @@ func flash(pos: Vector3, big: bool) -> void:
 	s.height = s.radius * 2.0
 	s.radial_segments = 6
 	s.rings = 3
-	var mi := _glow_mesh(s, Color(1.0, 0.9, 0.5), 4.0)
+	var mi := _glow_mesh(s, fc, 4.0)
 	mi.global_position = pos
 	var tw := l.create_tween()
 	tw.tween_property(l, "light_energy", 0.0, 0.07)
@@ -109,6 +144,8 @@ func burst(pos: Vector3, c: Color, amount: int, speed: float, size := 0.1, life 
 	p.scale_amount_min = 0.5
 	p.scale_amount_max = 1.3
 	p.color = c
+	p.emitting = false
+	p.position = pos
 	add_child(p)
 	p.global_position = pos
 	p.emitting = true
@@ -141,7 +178,7 @@ func gib(pieces: Array, push: Vector3) -> void:
 		tw.tween_interval(randf_range(3.5, 5.0))
 		tw.tween_property(mi, "scale", Vector3.ZERO, 0.4)
 		tw.tween_callback(rb.queue_free)
-	while gibs.size() > MAX_GIBS:
+	while gibs.size() > max_gibs:
 		var old: RigidBody3D = gibs.pop_front()
 		if is_instance_valid(old):
 			old.queue_free()
@@ -183,8 +220,47 @@ func brick_mesh() -> MeshInstance3D:
 	return _glow_mesh(m, Color(0.85, 0.25, 0.2), 0.4)
 
 
-func rope() -> MeshInstance3D:
-	return beam(Color(0.4, 0.95, 1.0), 0.05)
+func rope() -> Node3D:
+	var root := Node3D.new()
+	root.visible = false
+	add_child(root)
+	var m := BoxMesh.new()
+	m.size = Vector3(0.036, 0.036, 1.0)
+	var segs: Array[MeshInstance3D] = []
+	for i in 8:
+		var mi := MeshInstance3D.new()
+		mi.mesh = m
+		mi.material_override = Look.flat()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.layers = 2
+		root.add_child(mi)
+		Look.paint(mi, Color(0.82, 0.8, 0.74) if i % 2 == 0 else Color(0.66, 0.64, 0.58), 0.0)
+		segs.append(mi)
+	root.set_meta("segs", segs)
+	return root
+
+
+func stretch_rope(r: Node3D, a: Vector3, b: Vector3, slack := 0.0) -> void:
+	var d := b - a
+	var dist := d.length()
+	if dist < 0.05:
+		r.visible = false
+		return
+	r.visible = true
+	var segs: Array = r.get_meta("segs")
+	var n := segs.size()
+	var sag := minf(slack * 0.45 + 0.12, dist * 0.22)
+	var prev := a
+	for i in n:
+		var t := float(i + 1) / float(n)
+		var pt := a.lerp(b, t)
+		pt.y -= 4.0 * t * (1.0 - t) * sag
+		var sd := pt - prev
+		var sl := maxf(sd.length(), 0.001)
+		var bs := _look_basis(sd)
+		var mi: MeshInstance3D = segs[i]
+		mi.global_transform = Transform3D(Basis(bs.x, bs.y, bs.z * (sl + 0.02)), (prev + pt) * 0.5)
+		prev = pt
 
 
 func beam(c: Color, w := 0.04) -> MeshInstance3D:
@@ -286,6 +362,8 @@ func smoke(pos: Vector3, amount: int, size: float) -> void:
 	p.scale_amount_max = 1.4
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = size
+	p.emitting = false
+	p.position = pos
 	add_child(p)
 	p.global_position = pos
 	p.emitting = true
@@ -325,6 +403,8 @@ func dust(pos: Vector3, radius: float) -> void:
 	p.initial_velocity_max = radius * 4.0
 	p.damping_min = 6.0
 	p.damping_max = 9.0
+	p.emitting = false
+	p.position = pos + Vector3.UP * 0.2
 	add_child(p)
 	p.global_position = pos + Vector3.UP * 0.2
 	p.emitting = true

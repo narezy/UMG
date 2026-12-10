@@ -19,7 +19,6 @@ func _ready() -> void:
 	sounds.wall = _make(_mix(_chirp(0.15, 320.0, 760.0, 16.0, 0.4), _noise(0.15, 0.25, 30.0, 0.35)), -8.0)
 	sounds.land = _make(_mix(_chirp(0.2, 110.0, 50.0, 22.0, 0.7), _noise(0.18, 0.12, 25.0, 0.5)), -6.0)
 	sounds.dash = _make(_sweep(0.3), -7.0)
-	sounds.slam = _make(_mix(_chirp(0.45, 90.0, 30.0, 8.0, 0.9), _noise(0.4, 0.08, 9.0, 0.6)), -3.0)
 	sounds.trick = _make(_mix(_chirp(0.22, 880.0, 880.0, 12.0, 0.25), _chirp(0.22, 1320.0, 1320.0, 12.0, 0.18)), -14.0)
 	sounds.shot = _make(_mix(_noise(0.12, 0.5, 30.0, 0.6), _chirp(0.1, 180.0, 60.0, 30.0, 0.7)), -10.0)
 	sounds.shotgun = _make(_mix(_noise(0.45, 0.35, 9.0, 0.8), _chirp(0.35, 120.0, 35.0, 10.0, 0.9)), -3.0)
@@ -61,10 +60,10 @@ func _ready() -> void:
 		if impact > 4.0:
 			play("land", clampf(linear_to_db(impact / 30.0), -18.0, 4.0)))
 	player.dashed.connect(play.bind("dash"))
-	player.slammed.connect(play.bind("dash", 0.0, 0.6))
-	player.slam_landed.connect(func(_p: float) -> void: play("slam"))
 	player.wallrun_started.connect(play.bind("wall", -6.0, 0.8))
-	gun.shot.connect(func(alt: bool) -> void: play("shotgun" if alt else "shot"))
+	gun.shot.connect(func(alt: bool) -> void:
+		var pt: float = float(gun.skin.get("pitch", 1.0)) if gun.skin else 1.0
+		play("shotgun" if alt else "shot", 0.0, pt))
 	gun.hit.connect(func(kill: bool, h: bool) -> void:
 		if h:
 			play("ding")
@@ -76,7 +75,6 @@ func _ready() -> void:
 	gun.parried.connect(func(_w: String) -> void:
 		play("parry")
 		play("boom", -4.0, 0.55))
-	horde.spawned.connect(play.bind("thunder"))
 	horde.rank_up.connect(func(n: int) -> void: play("rank", 0.0, 0.8 + n * 0.1))
 	coins.picked.connect(func(_n: int) -> void: play("coin"))
 	coins.tossed.connect(play.bind("toss"))
@@ -92,6 +90,7 @@ func _ready() -> void:
 		else:
 			play("boing", 0.0, 1.25 if kind == "jump" else 0.9))
 	gun.kicked.connect(func(c: bool) -> void: play("kick" if c else "whoosh"))
+	gun.inspected.connect(play.bind("whoosh", -6.0, 1.5))
 	gun.hook_fired.connect(play.bind("hook"))
 	horde.boomed.connect(play.bind("boom"))
 	horde.yelled.connect(func(pitch: float) -> void: play("yell", 0.0, pitch * rng.randf_range(0.85, 1.2)))
@@ -196,7 +195,7 @@ func _buses() -> void:
 	verb.wet = 0.28
 	verb.dry = 1.0
 	AudioServer.add_bus_effect(i, verb)
-	for id: String in ["boom", "parry", "slam", "shotgun", "kill", "thunder", "horn", "die", "kick", "rank", "snipe", "ach"]:
+	for id: String in ["boom", "parry", "shotgun", "kill", "thunder", "horn", "die", "kick", "rank", "snipe", "ach"]:
 		(sounds[id] as AudioStreamPlayer).bus = "verb"
 
 

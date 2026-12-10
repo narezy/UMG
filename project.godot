@@ -30,6 +30,7 @@ common/max_physics_steps_per_frame=12
 
 [rendering]
 
+renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
 textures/default_filters/anisotropic_filtering_level=3
@@ -39,6 +40,10 @@ textures/default_filters/anisotropic_filtering_level=3
 ps1_on={
 "type": "float",
 "value": 1.0
+}
+ps1_vr={
+"type": "float",
+"value": 0.0
 }
 ps1_sil={
 "type": "float",
@@ -51,7 +56,9 @@ ps1_res={
 
 [xr]
 
+openxr/enabled.pico=true
 openxr/reference_space=2
-
+openxr/foveation_level=0
+openxr/foveation_dynamic=false
 shaders/enabled=true
-shaders/enabled.mobile=false
+shaders/enabled.phone=false

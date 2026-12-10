@@ -26,6 +26,7 @@ const ROCK := Color(0.72, 0.72, 0.76)
 const SNOW := Color(1.0, 1.0, 1.0)
 
 var coin_spots: Array[Vector3] = []
+var hook_spots: Array[Vector3] = []
 var rings: Array[Dictionary] = []
 var player: CharacterBody3D
 var noise := FastNoiseLite.new()
@@ -313,12 +314,33 @@ func lava(center: Vector3, size: Vector3) -> void:
 	b.set_meta("push", 0.0)
 
 
+func hook_anchor(pos: Vector3, size := Vector3(3.6, 3.6, 3.6), c := Color(0.45, 0.92, 1.0), rot := Vector3.ZERO) -> StaticBody3D:
+	var b := box(pos, size, c, rot, null, 0.55)
+	b.set_meta("hook", true)
+	hook_spots.append(pos)
+	return b
+
+
 func _hub() -> void:
+	hook_anchor(Vector3(0.0, 29.0, 0.0), Vector3(4.2, 4.2, 4.2), Color(0.55, 0.88, 0.78))
+	coin(Vector3(0.0, 32.5, 0.0))
+	for i in 6:
+		var a := TAU * i / 6.0
+		var p := Vector3(sin(a) * 21.0, 14.5, cos(a) * 21.0)
+		hook_anchor(p, Vector3(3.4, 3.4, 3.4), Color(0.45, 0.92, 1.0))
 	for i in 8:
 		var a := TAU * i / 8.0 + PI / 8.0
-		var p := Vector3(sin(a) * 34.0, 24.0, cos(a) * 34.0)
-		box(p, Vector3(3.0, 3.0, 3.0), PALETTE[(i + 2) % PALETTE.size()])
-		coin(p + Vector3.UP * 2.6)
+		var p := Vector3(sin(a) * 35.0, 23.0, cos(a) * 35.0)
+		hook_anchor(p, Vector3(3.8, 3.8, 3.8), PALETTE[(i + 2) % PALETTE.size()])
+		coin(p + Vector3.UP * 3.0)
+	for i in 8:
+		var a := TAU * i / 8.0
+		var p := Vector3(sin(a) * 55.0, 30.0, cos(a) * 55.0)
+		hook_anchor(p, Vector3(4.2, 4.2, 4.2), PALETTE[(i + 4) % PALETTE.size()])
+	for i in 4:
+		var a := TAU * i / 4.0 + PI / 4.0
+		var p := Vector3(sin(a) * 27.0, 19.5, cos(a) * 27.0)
+		hook_anchor(p, Vector3(13.0, 1.8, 1.8), Color(0.55, 0.92, 0.85), Vector3(0.0, a, 0.0))
 	pad(16.0, 0.0, "jump", 30.0)
 	pad(-16.0, 0.0, "jump", 30.0)
 	pad(0.0, 16.0, "jump", 30.0)
@@ -343,6 +365,14 @@ func _features() -> void:
 	for i in 8:
 		var a := TAU * i / 8.0
 		var d := Vector3(sin(a), 0.0, cos(a))
+		var side := d.cross(Vector3.UP)
+		for idx in [95.0, 150.0, 205.0, 260.0, 320.0, 385.0, 450.0].size():
+			var hr: float = [95.0, 150.0, 205.0, 260.0, 320.0, 385.0, 450.0][idx]
+			var sgn := 1.0 if (idx + i) % 2 == 0 else -1.0
+			var q := d * hr + side * (sgn * 14.0)
+			hook_anchor(Vector3(q.x, ground(q.x, q.z) + 19.0, q.z), Vector3(4.0, 4.0, 4.0), Color(0.45, 0.92, 1.0))
+			var q2 := d * hr - side * (sgn * 14.0)
+			hook_anchor(Vector3(q2.x, ground(q2.x, q2.z) + 23.0, q2.z), Vector3(4.0, 4.0, 4.0), PALETTE[(idx + i) % PALETTE.size()])
 		for r: float in [175.0, 265.0, 355.0, 445.0]:
 			var q := d * r
 			_ring(q.x, q.z, d)
@@ -389,11 +419,14 @@ func _sp_launch() -> void:
 	for u: float in [-8.0, 8.0]:
 		_prop("barrel", L(u, 4, 0.65))
 		_prop("barrel", L(u + 1.2, 4.5, 0.65))
+	hook_anchor(L(-10, 6, 18), Vector3(3.8, 3.8, 3.8))
+	hook_anchor(L(10, 6, 18), Vector3(3.8, 3.8, 3.8))
 
 
 func _sp_gate() -> void:
 	_blk(-3.9, 0, Vector3(1.0, 9.0, 34.0), PURPLE)
 	_blk(3.9, 0, Vector3(1.0, 9.0, 34.0), PURPLE)
+	hook_anchor(L(0, 0, 18), Vector3(12.0, 1.8, 2.0), Color(0.55, 0.92, 0.85), Vector3(0.0, _frame.yaw, 0.0))
 	var p := L(0, -21)
 	pad(p.x, p.z, "boost", 12.0, _frame.f, 0.0, p.y)
 	coin_line(L(-2.4, -14, 4.5), L(-2.4, 14, 4.5), 5)
@@ -426,6 +459,8 @@ func _sp_skate() -> void:
 	_prop("ball", L(5, 0, 1.3))
 	coin_line(L(-7, -10, 9), L(-7, 10, 9), 4)
 	coin_line(L(7, -10, 9), L(7, 10, 9), 4)
+	hook_anchor(L(-10, 0, 18), Vector3(3.8, 3.8, 3.8))
+	hook_anchor(L(10, 0, 18), Vector3(3.8, 3.8, 3.8))
 
 
 func _sp_tower() -> void:
@@ -459,6 +494,9 @@ func _sp_bounce() -> void:
 			coin(L(-8.0 + i * 8.0, -8.0 + j * 8.0, 14.0))
 	for k in 4:
 		_prop("ball", L(-12.0 + k * 8.0, 14, 1.3))
+	hook_anchor(L(-14, 0, 20), Vector3(4.0, 4.0, 4.0))
+	hook_anchor(L(14, 0, 20), Vector3(4.0, 4.0, 4.0))
+	hook_anchor(L(0, 0, 26), Vector3(12.0, 1.8, 2.0), Color(0.55, 0.92, 0.85), Vector3(0.0, _frame.yaw, 0.0))
 
 
 func _sp_domino() -> void:

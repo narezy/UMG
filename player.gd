@@ -2,9 +2,7 @@ extends CharacterBody3D
 
 signal jumped(kind: String)
 signal landed(impact: float)
-signal slam_landed(power: float)
 signal dashed
-signal slammed
 signal slide_started
 signal wallrun_started
 signal trick(text: String, gain: float)
@@ -12,6 +10,7 @@ signal hurt_taken(amount: float)
 signal died
 signal padded(kind: String)
 signal hooked
+signal dual_hooked
 
 const Avatar := preload("res://avatar.gd")
 
@@ -76,12 +75,9 @@ const WALLRUN_JUMP_V := 10.5
 const WALLRUN_JUMP_BONUS := 2.2
 const WALLRUN_AIRTIME := 0.08
 
-const SLAM_SPEED := 55.0
-const SLAM_WINDOW := 0.3
-const SLAM_SLIDE := 0.45
-
 const STAND_H := 1.8
 const CROUCH_H := 1.0
+const STEP_H := 0.72
 const EYE_STAND := 1.62
 const EYE_CROUCH := 0.8
 const PAD_LOOK := 3.2
@@ -100,6 +96,8 @@ var base_fov := 95.0
 var input_enabled := true
 var god := false
 var vr := false
+var gorilla_grip := false
+var gorilla_mode := false
 var grav := 1.0
 var avatar: Avatar
 var hp := HP_MAX
@@ -112,6 +110,10 @@ var face_yaw := 0.0
 var hook_on := false
 var hook_point := Vector3.ZERO
 var hook_len := 0.0
+var hooks := [
+	{"on": false, "point": Vector3.ZERO, "len": 0.0},
+	{"on": false, "point": Vector3.ZERO, "len": 0.0},
+]
 var pad_cd := 0.0
 var last_pad: Object
 
@@ -136,11 +138,6 @@ var crouched := false
 var slide_t := 0.0
 var slide_cd := 0.0
 
-var slamming := false
-var slam_from := 0.0
-var slam_window := 0.0
-var slam_power := 0.0
-
 var wallrunning := false
 var wall_n := Vector3.ZERO
 var wall_t := 0.0
@@ -157,6 +154,8 @@ var roll_kick := 0.0
 var turn_left := 0.0
 var bob_t := 0.0
 var bob := 0.0
+var step_smooth := 0.0
+var step_hold_t := 0.0
 
 
 func _ready() -> void:
@@ -177,6 +176,7 @@ func _ready() -> void:
 	head.add_child(cam)
 	cam.current = true
 	avatar = Avatar.new()
+	avatar.ik_enabled = true
 	add_child(avatar)
 	avatar.set_hero(1.0)
 	avatar.visible = false
@@ -206,7 +206,6 @@ func respawn(pos: Vector3, yaw: float) -> void:
 	head.rotation.x = 0.0
 	velocity = Vector3.ZERO
 	sliding = false
-	slamming = false
 	wallrunning = false
 	last_wall_n = Vector3.ZERO
 	dash_t = 0.0
@@ -218,8 +217,13 @@ func respawn(pos: Vector3, yaw: float) -> void:
 	input_enabled = true
 	impulse = Vector3.ZERO
 	hurt_t = 9.0
-	hook_on = false
+	unhook(-1)
+	gorilla_grip = false
 	pad_cd = 0.0
+	step_smooth = 0.0
+	step_hold_t = 0.0
+	if avatar:
+		avatar.reset_phys()
 
 
 func hurt(amount: float, push: Vector3) -> void:
@@ -235,7 +239,7 @@ func hurt(amount: float, push: Vector3) -> void:
 		hp = 0.0
 		dead = true
 		input_enabled = false
-		hook_on = false
+		unhook(-1)
 		sliding = false
 		wallrunning = false
 		died.emit()
@@ -249,41 +253,113 @@ func third_person() -> bool:
 	return cam_dist > 0.6
 
 
-func hook(point: Vector3) -> void:
-	hook_on = true
+func any_hook() -> bool:
+	return bool(hooks[0].on) or bool(hooks[1].on)
+
+
+func both_hooks() -> bool:
+	return bool(hooks[0].on) and bool(hooks[1].on)
+
+
+func hook(point: Vector3, slot := 0) -> void:
+	var was_other: bool = bool(hooks[1 - slot].on)
+	hooks[slot].on = true
+	hooks[slot].point = point
+	hooks[slot].len = (global_position + Vector3.UP - point).length()
+	hook_on = any_hook()
 	hook_point = point
-	hook_len = (global_position + Vector3.UP - point).length()
+	hook_len = float(hooks[slot].len)
 	air_jumps = MAX_AIR_JUMPS
 	if wallrunning:
 		_end_wallrun()
-	slamming = false
 	dash_t = 0.0
 	sliding = false
 	if is_on_floor():
-		impulse.y += 6.0
-	fov_kick = maxf(fov_kick, 6.0)
+		impulse.y += 4.5 if vr else 6.0
+	fov_kick = maxf(fov_kick, 8.0 if was_other else 6.0)
 	hooked.emit()
+	if was_other:
+		trick.emit("slingshot!", 3.0)
+		dual_hooked.emit()
 
 
-func unhook() -> void:
-	hook_on = false
+func unhook(slot := -1) -> void:
+	if slot < 0:
+		hooks[0].on = false
+		hooks[1].on = false
+	else:
+		hooks[slot].on = false
+	hook_on = any_hook()
+	if bool(hooks[0].on):
+		hook_point = hooks[0].point
+		hook_len = float(hooks[0].len)
+	elif bool(hooks[1].on):
+		hook_point = hooks[1].point
+		hook_len = float(hooks[1].len)
 
 
 func _hook_pull(hv: Vector3, delta: float) -> Vector3:
 	var v := Vector3(hv.x, velocity.y, hv.z)
-	var r := global_position + Vector3.UP - hook_point
-	var d := r.length()
-	if d < HOOK_MIN or dead:
-		unhook()
+	if dead:
+		unhook(-1)
 		return hv
-	var n := r / d
-	v -= n * HOOK_PULL * delta
-	hook_len = maxf(minf(hook_len, d) - HOOK_REEL * delta, HOOK_MIN)
-	if d >= hook_len:
-		var out := v.dot(n)
-		if out > 0.0:
-			v -= n * out
-		v -= n * (d - hook_len) * 8.0 * delta * 60.0
+	var anchor_pos := global_position + Vector3.UP
+	var max_v := 24.0 if vr else 36.0
+	var pull := 28.0 if vr else 46.0
+	var reel := 8.0 if vr else 11.0
+	if both_hooks():
+		var p0: Vector3 = hooks[0].point
+		var p1: Vector3 = hooks[1].point
+		var mid := (p0 + p1) * 0.5
+		var to_mid := mid - anchor_pos
+		var dm := to_mid.length()
+		var dual_max := max_v * 1.25
+		if dm > 3.5:
+			var dir := to_mid / dm
+			var along := v.dot(dir)
+			if along < dual_max:
+				v += dir * minf(pull * 1.45 * delta, dual_max - along)
+		else:
+			v *= exp(-7.0 * delta)
+		for i in 2:
+			var h: Dictionary = hooks[i]
+			var r := anchor_pos - (h.point as Vector3)
+			var d := r.length()
+			h.len = maxf(minf(float(h.len), d), HOOK_MIN)
+			if d > float(h.len) and d > 0.01:
+				var n := r / d
+				var out := v.dot(n)
+				if out > 0.0:
+					v -= n * out
+		var spd2 := v.length()
+		if spd2 > dual_max:
+			v *= dual_max / spd2
+	else:
+		for i in 2:
+			var h: Dictionary = hooks[i]
+			if not bool(h.on):
+				continue
+			var r := anchor_pos - (h.point as Vector3)
+			var d := r.length()
+			if d < 0.01:
+				continue
+			var n := r / d
+			if d > 4.5:
+				var toward := -v.dot(n)
+				if toward < max_v:
+					v -= n * minf(pull * delta, max_v - toward)
+				h.len = maxf(minf(float(h.len), d) - reel * delta, 3.5)
+			else:
+				h.len = maxf(minf(float(h.len), d), 3.0)
+				v *= exp(-4.5 * delta)
+			if d >= float(h.len):
+				var out := v.dot(n)
+				if out > 0.0:
+					v -= n * out
+				v -= n * minf((d - float(h.len)) * 10.0, 6.0) * delta
+		var spd1 := v.length()
+		if spd1 > max_v * 1.2:
+			v *= (max_v * 1.2) / spd1
 	velocity.y = v.y
 	return Vector3(v.x, 0.0, v.z)
 
@@ -300,7 +376,7 @@ func _physics_process(delta: float) -> void:
 	var jp := jump_queued or (input_enabled and Input.is_action_just_pressed("jump"))
 	jump_queued = false
 	if jp and hook_on:
-		unhook()
+		unhook(-1)
 	var cp := input_enabled and Input.is_action_just_pressed("crouch")
 	var ch := input_enabled and Input.is_action_pressed("crouch")
 	var jumped_now := false
@@ -309,8 +385,8 @@ func _physics_process(delta: float) -> void:
 	hurt_t += delta
 	if hurt_t > REGEN_DELAY and not dead:
 		hp = minf(HP_MAX, hp + REGEN * delta)
-	slam_window -= delta
 	pad_cd -= delta
+	step_hold_t = maxf(step_hold_t - delta, 0.0)
 	slide_t += delta
 	slide_cd -= delta
 	if dash_t <= 0.0:
@@ -330,13 +406,6 @@ func _physics_process(delta: float) -> void:
 		ground_t = 0.0
 		air_t += delta
 
-	if input_enabled and Input.is_action_just_pressed("slam") and not on_floor and dash_t <= 0.0 and not slamming and coyote <= 0.0:
-		if wallrunning:
-			_end_wallrun()
-		slamming = true
-		slam_from = global_position.y
-		velocity.y = -SLAM_SPEED
-		slammed.emit()
 	if cp and on_floor and (hv.length() > 3.0 or wish != Vector3.ZERO):
 		hv = _start_slide(hv, wish)
 	if cp and wallrunning:
@@ -350,15 +419,14 @@ func _physics_process(delta: float) -> void:
 		dash_dir = wish if wish != Vector3.ZERO else _flat_forward()
 		dash_entry = hv.length()
 		dash_t = DASH_TIME
-		slamming = false
 		sliding = false
 		if wallrunning:
 			_end_wallrun()
-		hook_on = false
+		unhook(-1)
 		fov_kick = maxf(fov_kick, 12.0)
 		dashed.emit()
 
-	if not on_floor and not wallrunning and dash_t <= 0.0 and not slamming and air_t > WALLRUN_AIRTIME:
+	if not on_floor and not wallrunning and dash_t <= 0.0 and not gorilla_grip and air_t > WALLRUN_AIRTIME:
 		_try_wallrun(hv, wish)
 
 	if jump_buf > 0.0:
@@ -372,7 +440,7 @@ func _physics_process(delta: float) -> void:
 			wall = _nearest_wall()
 			if not wall.is_empty() and air_jumps > 0:
 				kind = "wall"
-			elif air_jumps > 0 and not slamming:
+			elif air_jumps > 0:
 				kind = "air"
 		if kind != "":
 			jump_buf = 0.0
@@ -392,7 +460,13 @@ func _physics_process(delta: float) -> void:
 					hv = _air_jump(hv, wish)
 			on_floor = false
 
+	if jumped_now:
+		gorilla_grip = false
+		step_hold_t = 0.0
 	if impulse != Vector3.ZERO:
+		gorilla_grip = false
+		if impulse.y > 0.0:
+			step_hold_t = 0.0
 		hv += Vector3(impulse.x, 0.0, impulse.z)
 		if impulse.y > 0.0:
 			velocity.y = maxf(velocity.y, 0.0) + impulse.y
@@ -402,7 +476,6 @@ func _physics_process(delta: float) -> void:
 				jumped_now = true
 			if wallrunning:
 				_end_wallrun()
-			slamming = false
 		else:
 			velocity.y += impulse.y
 		impulse = Vector3.ZERO
@@ -413,6 +486,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y = 0.0
 		if dash_t <= 0.0:
 			hv = dash_dir * maxf(dash_entry, DASH_EXIT)
+	elif gorilla_grip:
+		pass
 	elif hook_on:
 		hv = _air_move(hv, wish, delta)
 	elif wallrunning:
@@ -423,12 +498,11 @@ func _physics_process(delta: float) -> void:
 	else:
 		hv = _air_move(hv, wish, delta)
 
-	if dash_t > 0.0:
+	if dash_t > 0.0 or gorilla_grip:
 		pass
-	elif slamming:
-		velocity.y = -SLAM_SPEED
 	elif hook_on or (not wallrunning and not on_floor):
-		velocity.y -= GRAVITY * grav * delta
+		var g_rate := 16.0 if (vr and gorilla_mode) else GRAVITY
+		velocity.y -= g_rate * grav * delta
 	if hook_on and dash_t <= 0.0:
 		hv = _hook_pull(hv, delta)
 
@@ -437,17 +511,69 @@ func _physics_process(delta: float) -> void:
 		hv *= MAX_SPEED / spd
 	velocity.x = hv.x
 	velocity.z = hv.z
+	if gorilla_grip:
+		velocity = Vector3.ZERO
+		_update_shape()
+		return
+	floor_snap_length = 0.0 if (vr and velocity.y > 0.2) else 0.5
+	var pre_pos := global_position
+	var pre_hv := Vector3(velocity.x, 0.0, velocity.z)
 	var pre := velocity
 	move_and_slide()
+	if step_hold_t > 0.0 and not jumped_now and velocity.y > 0.0:
+		velocity.y = 0.0
+	var stepped := false
+	if (was_floor or is_on_floor()) and not jumped_now and not wallrunning and pre_hv.length() > 0.35:
+		stepped = _try_step(pre_pos, pre_hv, delta)
+	if not stepped and (was_floor or is_on_floor()) and not jumped_now:
+		var dy_move := global_position.y - pre_pos.y
+		var max_ramp := absf(_plane_vy(pre_hv)) * delta + 0.025
+		if absf(dy_move) > max_ramp and absf(dy_move) < STEP_H + 0.15:
+			step_smooth = clampf(step_smooth - dy_move, -STEP_H, STEP_H)
 	_shove(pre)
 	if _pads(pre):
 		pass
 	elif is_on_floor() and not was_floor:
 		_land(pre)
-	elif was_floor and not is_on_floor() and not jumped_now and velocity.y > 7.0:
+	elif was_floor and not is_on_floor() and not jumped_now and step_hold_t <= 0.0 and velocity.y > 7.0:
 		fov_kick = maxf(fov_kick, 6.0)
 		trick.emit("launch", 0.0)
 	_update_shape()
+
+
+func _try_step(pre_pos: Vector3, pre_hv: Vector3, delta: float) -> bool:
+	var hit_wall := false
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		if absf(c.get_normal().y) < 0.4:
+			hit_wall = true
+			break
+	if not hit_wall:
+		return false
+	var dir := pre_hv.normalized()
+	var space := get_world_3d().direct_space_state
+	var probe := pre_pos + dir * (capsule.radius + 0.06)
+	var q := PhysicsRayQueryParameters3D.create(probe + Vector3.UP * (STEP_H + 0.05), probe + Vector3.DOWN * 0.1, collision_mask, [get_rid()])
+	var r := space.intersect_ray(q)
+	if r.is_empty() or (r.normal as Vector3).y < 0.7:
+		return false
+	var dy: float = (r.position as Vector3).y - pre_pos.y
+	if dy <= 0.03 or dy > STEP_H:
+		return false
+	var lift := dy + 0.02
+	if test_move(Transform3D(global_basis, pre_pos), Vector3.UP * lift):
+		return false
+	var step_fwd := dir * maxf(pre_hv.length() * delta, 0.12)
+	if test_move(Transform3D(global_basis, pre_pos + Vector3.UP * lift), step_fwd):
+		return false
+	global_position = pre_pos + step_fwd + Vector3.UP * dy
+	apply_floor_snap()
+	velocity.x = pre_hv.x
+	velocity.z = pre_hv.z
+	velocity.y = 0.0
+	step_hold_t = 0.08
+	step_smooth = clampf(step_smooth - (global_position.y - pre_pos.y), -STEP_H, STEP_H)
+	return true
 
 
 func _shove(pre: Vector3) -> void:
@@ -497,9 +623,6 @@ func _pads(pre: Vector3) -> bool:
 				fov_kick = maxf(fov_kick, 10.0)
 			"bounce":
 				var up := maxf(-pre.y * 0.95, 17.0)
-				if slamming:
-					up = maxf(-pre.y * 1.05, 42.0)
-					trick.emit("mega bounce", 0.0)
 				velocity.y = 0.0
 				impulse.y += up
 				fov_kick = maxf(fov_kick, 6.0)
@@ -523,15 +646,19 @@ func _wish() -> Vector3:
 	if not input_enabled:
 		return Vector3.ZERO
 	var iv := Input.get_vector("left", "right", "forward", "back")
-	var w := global_basis * Vector3(iv.x, 0.0, iv.y)
-	w.y = 0.0
+	var b := cam.global_basis if vr else global_basis
+	var f := -b.z
+	f.y = 0.0
+	f = f.normalized() if f.length() > 0.01 else -global_basis.z
+	var r := f.cross(Vector3.UP).normalized()
+	var w := r * iv.x - f * iv.y
 	return w.normalized() if w.length() > 0.05 else Vector3.ZERO
 
 
 func _flat_forward() -> Vector3:
-	var f := -global_basis.z
+	var f := -(cam.global_basis.z if vr else global_basis.z)
 	f.y = 0.0
-	return f.normalized()
+	return f.normalized() if f.length() > 0.01 else Vector3.FORWARD
 
 
 func _plane_vy(hv: Vector3) -> float:
@@ -567,6 +694,8 @@ func _ground_move(hv: Vector3, wish: Vector3, delta: float) -> Vector3:
 		if hv.length() < SLIDE_MIN:
 			sliding = false
 		return hv
+	if vr and gorilla_mode:
+		return hv.move_toward(Vector3.ZERO, STOP_DECEL * delta)
 	var top := CROUCH_SPEED if crouched else RUN_SPEED
 	var spd := hv.length()
 	if spd > top + 0.5:
@@ -613,13 +742,7 @@ func _ground_jump(hv: Vector3, from_dash: bool) -> Vector3:
 	var vy := JUMP_V
 	var kind := "jump"
 	var spd := hv.length()
-	if slam_window > 0.0:
-		vy = JUMP_V + 4.0 + slam_power
-		kind = "slam"
-		slam_window = 0.0
-		fov_kick = maxf(fov_kick, 10.0)
-		trick.emit("slam bounce", 0.0)
-	elif from_dash:
+	if from_dash:
 		vy = DASH_JUMP_V
 		kind = "dash"
 		fov_kick = maxf(fov_kick, 10.0)
@@ -653,7 +776,6 @@ func _air_jump(hv: Vector3, wish: Vector3) -> Vector3:
 			dir = dir.normalized() if dir.length() > 0.1 else wish
 		hv = dir * maxf(spd, RUN_SPEED * 0.8)
 	velocity.y = AIR_JUMP_V
-	slamming = false
 	fov_kick = maxf(fov_kick, 4.0)
 	avatar.on_air_jump()
 	jumped.emit("air")
@@ -673,7 +795,6 @@ func _wall_jump(hv: Vector3, wall: Dictionary) -> Vector3:
 	hv = dir * (spd + gain)
 	air_jumps -= 1
 	velocity.y = WALL_JUMP_V
-	slamming = false
 	var target := atan2(-dir.x, -dir.z)
 	turn_left = wrapf(target - rotation.y, -PI, PI) * 0.3
 	roll_kick = signf(n.dot(global_basis.x)) * deg_to_rad(7.0)
@@ -706,7 +827,6 @@ func _try_wallrun(hv: Vector3, wish: Vector3) -> void:
 		wall_t = 0.0
 		air_jumps = MAX_AIR_JUMPS
 		velocity.y = clampf(velocity.y, 2.5, 12.0)
-		slamming = false
 		wallrun_started.emit()
 		return
 
@@ -809,27 +929,22 @@ func _land(pre: Vector3) -> void:
 			fov_kick = maxf(fov_kick, clampf(gain, 2.0, 10.0))
 			if gain > 1.5:
 				trick.emit("slope boost", gain)
-	var slam_bonus := 0.0
-	if slamming:
-		slamming = false
-		slam_window = SLAM_WINDOW
-		slam_power = clampf((slam_from - global_position.y) * 0.25, 0.0, 12.0)
-		slam_bonus = slam_power * SLAM_SLIDE
-		shake = 0.35
-		slam_landed.emit(slam_power)
-	else:
-		shake = maxf(shake, clampf((impact - 18.0) * 0.01, 0.0, 0.2))
+	shake = maxf(shake, clampf((impact - 18.0) * 0.01, 0.0, 0.2))
 	if input_enabled and Input.is_action_pressed("crouch") and hv.length() > SLIDE_MIN:
 		hv = _start_slide(hv, Vector3.ZERO)
-		if slam_bonus > 0.5:
-			hv += hv.normalized() * slam_bonus
-			trick.emit("slam slide", slam_bonus)
 	velocity.x = hv.x
 	velocity.z = hv.z
 
 
 func _update_shape() -> void:
 	var low := sliding or crouched
+	if vr:
+		var h := 0.62 if low else 0.9
+		if capsule.height != h:
+			capsule.radius = 0.34
+			capsule.height = h
+			shape.position.y = h * 0.5
+		return
 	if not low and capsule.height < STAND_H and _ceiling_blocked():
 		low = true
 	var h := CROUCH_H if low else STAND_H
@@ -859,7 +974,7 @@ func _update_camera(delta: float) -> void:
 		cam.position = Vector3.ZERO
 		return
 	var k := clampf(cam_dist / 1.0, 0.0, 1.0)
-	var pivot := head.global_position.lerp(global_position + Vector3.UP * 1.55, k)
+	var pivot := head.global_position.lerp(global_position + Vector3.UP * (1.55 + step_smooth), k)
 	var off := CAM_OFFSET * clampf(cam_dist / 1.5, 0.0, 1.0) + Vector3(0, 0, cam_dist)
 	var to := pivot + head.global_basis * off
 	var q := PhysicsRayQueryParameters3D.create(pivot, to + (to - pivot).normalized() * 0.25, 1, [get_rid()])
@@ -880,21 +995,24 @@ func _animate_avatar(delta: float) -> void:
 		if absf(want) > 2.4 and not wallrunning and not sliding:
 			want = 0.0
 	face_yaw = lerp_angle(face_yaw, want, 1.0 - exp(-12.0 * delta))
+	avatar.position.y = step_smooth
 	avatar.rotation.y = face_yaw
 	avatar.look = head.rotation.x
 	var side := 0.0
 	if wallrunning:
 		side = -signf(wall_n.dot(avatar.global_basis.x))
 	avatar.animate(delta, {
-		"speed": hv.length(), "vy": velocity.y, "on_floor": is_on_floor(), "sliding": sliding,
-		"crouched": crouched, "dashing": dash_t > 0.0, "slamming": slamming, "dead": dead, "wallrun": side,
+		"speed": hv.length(), "vy": velocity.y, "vel": velocity, "floor_n": floor_n,
+		"on_floor": is_on_floor(), "sliding": sliding, "crouched": crouched, "dashing": dash_t > 0.0,
+		"slamming": false, "dead": dead, "wallrun": side, "exclude": [get_rid()], "look_yaw": -face_yaw,
 	})
 
 
 func _process(delta: float) -> void:
-	_update_camera(delta)
-	_animate_avatar(delta)
+	step_smooth = lerpf(step_smooth, 0.0, 1.0 - exp(-8.5 * delta))
 	if vr:
+		_update_camera(delta)
+		_animate_avatar(delta)
 		turn_left = 0.0
 		fov_kick = 0.0
 		shake = maxf(shake - delta, 0.0)
@@ -929,7 +1047,9 @@ func _process(delta: float) -> void:
 	bob = lerpf(bob, bob_target, 1.0 - exp(-14.0 * delta))
 	eye = lerpf(eye, eye_target if not dead else 0.35, 1.0 - exp(-(14.0 if not dead else 4.0) * delta))
 	land_dip = lerpf(land_dip, 0.0, 1.0 - exp(-9.0 * delta))
-	head.position.y = eye - land_dip + bob
+	head.position.y = eye - land_dip + bob + step_smooth
+	_update_camera(delta)
+	_animate_avatar(delta)
 	shake = maxf(shake - delta, 0.0)
 	cam.h_offset = randf_range(-1.0, 1.0) * shake * 0.15
 	cam.v_offset = randf_range(-1.0, 1.0) * shake * 0.15

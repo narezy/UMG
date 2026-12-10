@@ -1,6 +1,8 @@
 .godot/
 build/
 keys/
+android/build/
+addons/godotopenxrvendors/.bin/
 *.x86_64
 *.apk
 CLAUDE.md

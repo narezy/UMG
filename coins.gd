@@ -134,7 +134,7 @@ func find(origin: Vector3, dir: Vector3, max_d: float) -> Dictionary:
 	var best := {}
 	var best_t := max_d
 	for c in coins:
-		if not c.alive or not c.air:
+		if not c.alive or not c.air or c.kind != "toss":
 			continue
 		var p: Vector3 = c.pos
 		var t := (p - origin).dot(dir)
@@ -155,7 +155,7 @@ func shoot(c: Dictionary, split: int, chain := 0) -> void:
 	var next := {}
 	var nd := 60.0
 	for o in coins:
-		if o.alive and o.air and o != c:
+		if o.alive and o.air and o.kind == "toss" and o != c:
 			var d := p.distance_to(o.pos)
 			if d < nd and _clear(p, o.pos):
 				nd = d
@@ -183,6 +183,39 @@ func shoot(c: Dictionary, split: int, chain := 0) -> void:
 			t.poke(Vector3.ZERO, to, 1.0)
 		fx.tracer(p, to, true)
 		fx.tracer(p + Vector3(0.05, 0.05, 0.0), to, true)
+
+
+func punch(c: Dictionary, fwd: Vector3) -> void:
+	var p: Vector3 = c.pos
+	var n: int = int(c.get("punches", 0)) + 1
+	c.punches = n
+	c.air = true
+	c.t = 0.0
+	fx.flash(p, true, GOLD)
+	fx.burst(p, GOLD, 20, 14.0, 0.11, 0.35)
+	ricochet.emit(n - 1, p)
+	var targets := _targets(p, 1)
+	if targets.is_empty():
+		c.vel = fwd * 18.0 + Vector3.UP * 9.0 + player.velocity * 0.4
+		return
+	var t: Object = targets[0]
+	var to: Vector3
+	if t.has_method("hit"):
+		to = t.global_position + Vector3.UP * (float(t.top) - 0.3)
+		var dir := (to - p).normalized()
+		t.hit(2.5 + float(n) * 1.5, dir * (24.0 + float(n) * 5.0) + Vector3.UP * 9.0, true, "ricochet")
+		fx.burst(to, Color(0.9, 0.12, 0.1), 18, 12.0, 0.12, 0.45)
+	else:
+		to = t.global_position
+		t.poke(Vector3.ZERO, to, 1.0)
+	fx.tracer(p, to, true, GOLD, 0.085)
+	fx.tracer(p + Vector3(0.04, 0.04, 0.0), to, true, GOLD, 0.06)
+	var cam: Camera3D = player.cam
+	var back: Vector3 = cam.global_position + (-cam.global_basis.z) * 3.0 - to
+	back.y = 0.0
+	var bdir: Vector3 = back.normalized() if back.length() > 0.2 else Vector3.ZERO
+	c.pos = p + Vector3.UP * 0.25
+	c.vel = bdir * 3.5 + Vector3.UP * 11.5 + player.velocity * 0.6
 
 
 func _clear(a: Vector3, b: Vector3) -> bool:

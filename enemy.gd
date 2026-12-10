@@ -254,10 +254,10 @@ func _physics_process(delta: float) -> void:
 			if sees and dist < 10.0 and lunge_cd <= 0.0:
 				lunge_cd = 1.5
 				velocity = dir * 18.0 + Vector3.UP * 9.0
-		elif gto.y > 2.2 and gdist < 8.0:
-			velocity.y = clampf(sqrt(2.0 * GRAVITY * (gto.y + 1.5)), 11.0, 29.0)
+		elif gto.y > 1.5 and gto.y < 5.5 and gdist < 8.0:
+			velocity.y = clampf(sqrt(2.0 * GRAVITY * (gto.y + 0.8)), 9.0, 14.5)
 		elif is_on_wall():
-			velocity.y = 20.0 if stuck_t > 0.7 else 13.0
+			velocity.y = 13.5 if stuck_t > 0.7 else 10.5
 		elif kind == "speedy" and sees and dist > 6.0 and dist < 14.0 and lunge_cd <= 0.0:
 			lunge_cd = 2.5
 			velocity = dir * 26.0 + Vector3.UP * 7.0

@@ -40,25 +40,28 @@ func _ready() -> void:
 func _layout() -> void:
 	var vs := canvas.size
 	var grav: bool = gun != null and gun.tool == "grav"
-	var shoot_lbl := ("THROW" if gun.held != null else "PUNT") if grav else "SHOOT"
-	var alt_lbl := ("DROP" if gun.held != null else "GRAB") if grav else "ALT"
+	var hand: bool = gun != null and gun.tool == "hand"
+	var shoot_lbl := ("THROW" if gun.held != null else "PUNT") if grav else ("L-PUNCH" if hand else "SHOOT")
+	var alt_lbl := ("DROP" if gun.held != null else "GRAB") if grav else ("R-PUNCH" if hand else "ALT")
+	var swap_lbl := "HAND" if (gun == null or gun.tool == "gun") else ("GRAV" if (hand and main != null and main.mode == "umod") else "GUN")
 	buttons = {
 		"jump": [Vector2(vs.x - 92.0, vs.y - 110.0), 50.0, "JUMP"],
 		"shoot": [Vector2(vs.x - 210.0, vs.y - 165.0), 54.0, shoot_lbl],
 		"alt": [Vector2(vs.x - 214.0, vs.y - 62.0), 38.0, alt_lbl],
-		"kick": [Vector2(vs.x - 98.0, vs.y - 230.0), 42.0, "KICK"],
 		"crouch": [Vector2(vs.x - 322.0, vs.y - 76.0), 40.0, "SLIDE"],
 		"dash": [Vector2(vs.x - 322.0, vs.y - 180.0), 40.0, "DASH"],
-		"hook": [Vector2(vs.x - 208.0, vs.y - 282.0), 38.0, "HOOK"],
+		"hook": [Vector2(vs.x - 208.0, vs.y - 282.0), 38.0, "R-HOOK" if hand else "HOOK"],
 		"coin": [Vector2(vs.x - 94.0, vs.y - 332.0), 34.0, "COIN"],
 		"pause": [Vector2(48.0, 96.0), 26.0, "II"],
 		"view": [Vector2(114.0, 96.0), 26.0, "CAM"],
+		"swap": [Vector2(186.0, 96.0), 30.0, swap_lbl],
 	}
-	if editing or (player != null and not player.is_on_floor()):
-		buttons["slam"] = [Vector2(vs.x - 318.0, vs.y - 282.0), 38.0, "SLAM"]
+	if hand:
+		buttons["hook_l"] = [Vector2(vs.x - 98.0, vs.y - 230.0), 42.0, "L-HOOK"]
+	else:
+		buttons["kick"] = [Vector2(vs.x - 98.0, vs.y - 230.0), 42.0, "KICK"]
 	if editing or (main != null and main.mode == "umod"):
-		buttons["umod"] = [Vector2(190.0, 96.0), 32.0, "UMOD"]
-		buttons["swap"] = [Vector2(266.0, 96.0), 32.0, "GUN" if grav else "GRAV"]
+		buttons["umod"] = [Vector2(262.0, 96.0), 32.0, "UMOD"]
 	for action: String in buttons:
 		if layout.has(action):
 			var l: Array = layout[action]
@@ -166,7 +169,7 @@ func _touch(e: InputEventScreenTouch) -> void:
 			var b: Array = buttons[action]
 			if e.position.distance_to(b[0]) < float(b[1]) + 10.0:
 				held[e.index] = action
-				if action == "shoot" or action == "hook":
+				if action == "shoot" or action == "hook" or action == "hook_l":
 					aim_last[e.index] = e.position
 				_send(action, true)
 				return
@@ -251,10 +254,12 @@ func _draw_ui() -> void:
 		var b: Array = buttons[action]
 		var down: bool = held.values().has(action)
 		var rim := Color(1, 1, 1, 0.65 if not down else 1.0)
-		if action == "hook" and gun != null and (gun.can_hook or player.hook_on):
+		if (action == "hook" or action == "hook_l") and gun != null and (gun.can_hook or player.hook_on or gun.tool == "hand"):
 			rim = Color(0.45, 0.95, 1.0, 0.95)
 		elif action == "shoot" and gun != null and gun.tool == "grav":
 			rim = Color(1.0, 0.68, 0.22, 0.95)
+		elif action == "swap" and gun != null and gun.tool == "hand":
+			rim = Color(0.45, 0.95, 1.0, 0.92)
 		elif action == "umod":
 			rim = Color(0.6, 1.0, 0.55, 0.9)
 		canvas.draw_circle(b[0], float(b[1]), Color(0.06, 0.07, 0.1, 0.42 if not down else 0.68))

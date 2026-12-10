@@ -28,8 +28,13 @@ const LIST := [
 	["oof", "oof", "die for the first time"],
 	["graduate", "graduate", "finish the tutorial"],
 	["garry", "sandbox god", "spawn 50 things in umod"],
+	["spider", "spider-blox", "swing with two hooks at once"],
+	["combo", "left right goodnight", "land a double kick or punch combo"],
+	["dripped", "dripped out", "unlock a weapon skin"],
+	["wardrobe", "full arsenal", "unlock every weapon skin"],
 ]
 
+var main: Node
 var got := {}
 var counters := {}
 
@@ -43,8 +48,21 @@ func _ready() -> void:
 			counters[id] = int(cfg.get_value("count", id, 0))
 
 
+func _allowed(id: String) -> bool:
+	if main == null:
+		return true
+	var m: String = main.mode
+	if id == "graduate":
+		return m == "tutorial"
+	if id == "garry":
+		return m == "umod"
+	if id == "dripped" or id == "wardrobe":
+		return true
+	return m == "evil"
+
+
 func unlock(id: String) -> void:
-	if got.has(id):
+	if got.has(id) or not _allowed(id):
 		return
 	for a: Array in LIST:
 		if a[0] == id:
@@ -55,6 +73,13 @@ func unlock(id: String) -> void:
 
 
 func count(id: String, by := 1) -> int:
+	if main != null:
+		var m: String = main.mode
+		if id == "spawned":
+			if m != "umod":
+				return int(counters.get(id, 0))
+		elif m != "evil":
+			return int(counters.get(id, 0))
 	counters[id] = int(counters.get(id, 0)) + by
 	_save()
 	return counters[id]

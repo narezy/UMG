@@ -66,7 +66,6 @@ var rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	rng.randomize()
-	player.slam_landed.connect(_on_slam)
 	player.hurt_taken.connect(func(_a: float) -> void: hurt_wave = true)
 
 
@@ -166,7 +165,7 @@ func spawn_at(kind: String, pos: Vector3) -> Enemy:
 	add_child(e)
 	e.global_position = pos
 	alive.append(e)
-	fx.lightning(e.global_position, (Enemy.KINDS[kind].shirt as Color).lightened(0.2))
+	fx.lightning(pos, (Enemy.KINDS[kind].shirt as Color).lightened(0.2))
 	spawned.emit()
 	if kind == "boss":
 		boss = e
@@ -429,7 +428,7 @@ func _separate() -> void:
 func _ram() -> void:
 	var spd: float = player.horizontal_speed()
 	var dashing: bool = player.dash_t > 0.0
-	if spd < 20.0 and not dashing and not player.slamming:
+	if spd < 20.0 and not dashing:
 		return
 	var center := player.global_position + Vector3.UP * 0.9
 	for e in alive:
@@ -443,24 +442,13 @@ func _ram() -> void:
 			player.shake = maxf(player.shake, 0.15)
 
 
-func _on_slam(power: float) -> void:
-	var radius := 5.0 + power * 0.6
-	fx.shockwave(player.global_position, radius)
-	for e in alive.duplicate():
-		var to: Vector3 = e.global_position - player.global_position
-		var flat := Vector2(to.x, to.z).length()
-		if flat < radius and absf(to.y) < 4.0:
-			var dir := Vector3(to.x, 0.0, to.z).normalized()
-			e.hit(2.0 + power * 0.4, dir * 10.0 + Vector3.UP * 12.0, false, "slam")
-
-
 func on_kill(e: Enemy, push: Vector3, headshot: bool, how: String) -> void:
 	streak_n = streak_n + 1 if streak_t > 0.0 else 1
 	streak_t = 1.6
 	combo = minf(combo + (0.6 if how == "parry" else 0.3), 8.0)
 	combo_t = 3.5
 	var spd: float = player.horizontal_speed()
-	var text: String = {"ram": "rammed", "slam": "slammed", "kick": "punted", "bowled": "bowled",
+	var text: String = {"ram": "rammed", "kick": "punted", "punch": "decked", "bowled": "bowled",
 		"crushed": "crushed", "boom": "blew up", "splat": "splatted", "parry": "parried", "lava": "melted", "ricochet": "ricocheted", "fuse": "self-destructed", "grav": "yeeted"}.get(how, how)
 	if how == "shot" or how == "shotgun":
 		text = "killed"

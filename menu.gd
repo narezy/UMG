@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-const CONTROLS := "wasd move · space or wheel jump · ctrl slide · shift dash · q slam · lmb shoot · rmb shotgun · e hook (hold) · f kick · g or mmb coin · v camera · tab umod · 1/2 tool · f11 fullscreen\ngamepad: a jump · b slide · x dash · lb slam · rt shoot · rb shotgun · lt hook · right stick kick · dpad up coin · y camera"
+const CONTROLS := "wasd move · space jump · ctrl slide · shift dash · 1/2/3 or wheel weapon · q/e left/right hook · lmb/rmb shoot or punch · f kick · r inspect · g or mmb coin · v cam · tab umod · f11 fullscreen\ngamepad: a jump · b slide · x dash · lt/lb hooks · rt shoot/punch · rb shotgun/punch · right stick kick · dpad up coin · dpad down inspect · dpad l/r weapon · y camera"
 
 var main: Node
 var box: Control
@@ -56,7 +56,12 @@ func _ready() -> void:
 	fullscreen = _check(v, "fullscreen", "fullscreen")
 	fullscreen.visible = not OS.has_feature("mobile")
 	checks.append(_check(v, "ps1 graphics", "ps1"))
-	checks.append(_check(v, "third person", "third"))
+	var third_chk := _check(v, "third person", "third")
+	third_chk.visible = not main.vr_on
+	checks.append(third_chk)
+	var gor_chk := _check(v, "gorilla locomotion", "gorilla")
+	gor_chk.visible = main.vr_on
+	checks.append(gor_chk)
 	if not OS.has_feature("mobile"):
 		var c := _label(CONTROLS, 13, Color(1, 1, 1, 0.55))
 		c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -52,7 +52,7 @@ func _ready() -> void:
 	g.add_theme_constant_override("v_separation", 8)
 	v.add_child(g)
 	tool_btn = _btn(g, "gravity gun", func() -> void:
-		main.gun.set_tool("grav" if main.gun.tool == "gun" else "gun")
+		main.gun.set_tool("gun" if main.gun.tool == "grav" else "grav")
 		_refresh(), Color(0.45, 0.95, 1.0))
 	for id: String in ["freeze", "god", "lowgrav", "slowmo"]:
 		var t := {"freeze": "freeze dudes", "god": "god mode", "lowgrav": "low gravity", "slowmo": "slow motion"}[id] as String
@@ -62,7 +62,7 @@ func _ready() -> void:
 	v.add_child(row)
 	_btn(row, "clear all", clear, Color(1.0, 0.4, 0.4))
 	_btn(row, "close", close, Color(1, 1, 1))
-	v.add_child(_label("tab opens this · 1 gun · 2 gravity gun · gravity gun: rmb grab and drop, lmb punt or throw", 15, Color(1, 1, 1, 0.5)))
+	v.add_child(_label("tab opens this · 1 blaster · 2 bare hand · 3 gravity gun · wheel swap · q/e hooks · r inspect · gravity gun: rmb grab/drop, lmb punt/throw", 15, Color(1, 1, 1, 0.5)))
 
 
 func _label(text: String, size: int, c: Color) -> Label:

@@ -4,8 +4,11 @@ cd "$(dirname "$0")"
 mkdir -p build
 target="${1:-linux}"
 if [ "$target" = "linux" ] || [ "$target" = "all" ]; then
-	flatpak run org.godotengine.Godot --headless --path "$PWD" --export-release "Linux" build/untitled-momentum-game.x86_64
+	flatpak run org.godotengine.Godot --headless --path "$PWD" --export-release "Linux" build/untitled-momentum-game.x86_64 < /dev/null
 fi
 if [ "$target" = "android" ] || [ "$target" = "all" ]; then
-	flatpak run org.godotengine.Godot --headless --path "$PWD" --export-release "Android" build/untitled-momentum-game.apk
+	flatpak run org.godotengine.Godot --headless --path "$PWD" --export-release "Android" build/untitled-momentum-game.apk < /dev/null
+fi
+if [ "$target" = "pico" ] || [ "$target" = "all" ]; then
+	flatpak run org.godotengine.Godot --headless --path "$PWD" --export-release "Pico VR" build/untitled-momentum-game-pico.apk < /dev/null
 fi
