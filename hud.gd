@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const UI := preload("res://ui.gd")
+
 const STUD := 0.28
 const OUTLINE := Color(0.1, 0.1, 0.13)
 const LINES := """shader_type canvas_item;
@@ -103,7 +105,7 @@ func _ready() -> void:
 	bubble_box = StyleBoxFlat.new()
 	bubble_box.set_corner_radius_all(10)
 	bubble_box.border_color = Color(0.1, 0.1, 0.13)
-	bubble_box.set_border_width_all(2)
+	bubble_box.set_border_width_all(3)
 
 	var title := _label("untitled momentum game", 22)
 	title.position = Vector2(18.0, 12.0)
@@ -301,7 +303,7 @@ func _ready() -> void:
 	ts.set_border_width_all(2)
 	ts.set_corner_radius_all(12)
 	ts.set_content_margin_all(14)
-	tut_box.add_theme_stylebox_override("panel", ts)
+	tut_box.add_theme_stylebox_override("panel", UI.panel(UI.SKY))
 	tut_box.anchor_left = 0.5
 	tut_box.anchor_right = 0.5
 	tut_box.offset_left = -290.0
@@ -334,7 +336,8 @@ func _ready() -> void:
 	asb.content_margin_right = 14
 	asb.content_margin_top = 8
 	asb.content_margin_bottom = 8
-	ach_box.add_theme_stylebox_override("panel", asb)
+	ach_box.add_theme_stylebox_override("panel", UI.box(UI.YELLOW, UI.INK, 5, 12, 9, 14.0))
+	ach_box.rotation_degrees = -2.0
 	ach_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ach_box.modulate.a = 0.0
 	ach_box.visible = false
@@ -343,9 +346,9 @@ func _ready() -> void:
 	av.add_theme_constant_override("separation", 0)
 	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ach_box.add_child(av)
-	ach_title = _label("", 20, Color(1.0, 0.85, 0.3))
+	ach_title = UI.label("", 24, UI.INK, false)
 	av.add_child(ach_title)
-	ach_desc = _label("", 14, Color(1, 1, 1, 0.85))
+	ach_desc = UI.label("", 15, Color(UI.INK.r, UI.INK.g, UI.INK.b, 0.8), false)
 	av.add_child(ach_desc)
 
 	banner = _label("", 72)
@@ -417,14 +420,7 @@ func _ready() -> void:
 
 
 func _label(text: String, size: int, color := Color.WHITE) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", OUTLINE)
-	l.add_theme_constant_override("outline_size", maxi(4, size / 8))
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return l
+	return UI.label(text, size, color if color != Color.WHITE else UI.PAPER)
 
 
 func _speed_color(s: float) -> Color:
@@ -579,12 +575,22 @@ func _draw_floats(cam: Camera3D, k: Vector2, font: Font) -> void:
 		var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz)
 		var pos := sp - Vector2(ts.x * 0.5, 0.0)
 		var c: Color = f.color
-		bubbles.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 7, Color(0.08, 0.05, 0.1, a))
+		if f.get("sticker", false):
+			var pop := 1.0 + maxf(0.0, 0.12 - t) * 6.0
+			bubbles.draw_set_transform(sp, float(f.rot), Vector2.ONE * pop)
+			bubbles.modulate.a = 1.0
+			UI.burst(bubbles, Vector2.ZERO, ts.x * 0.62 + 18.0, 12, Color(c.r, c.g, c.b, a), float(f.seed))
+			var tp := Vector2(-ts.x * 0.5, sz * 0.35)
+			bubbles.draw_string_outline(font, tp, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 8, Color(UI.PAPER.r, UI.PAPER.g, UI.PAPER.b, a))
+			bubbles.draw_string(font, tp, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(UI.INK.r, UI.INK.g, UI.INK.b, a))
+			bubbles.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			continue
+		bubbles.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 9, Color(UI.INK.r, UI.INK.g, UI.INK.b, a))
 		bubbles.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(c.r, c.g, c.b, a))
 
 
-func add_float(pos: Vector3, text: String, c: Color, size: int) -> void:
-	floats.append({"pos": pos, "text": text, "color": c, "size": size, "t": 0.0})
+func add_float(pos: Vector3, text: String, c: Color, size: int, sticker := false) -> void:
+	floats.append({"pos": pos, "text": text, "color": c, "size": size, "t": 0.0, "sticker": sticker, "rot": randf_range(-0.28, 0.28), "seed": randf() * TAU})
 	if floats.size() > 24:
 		floats.pop_front()
 

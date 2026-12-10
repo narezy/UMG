@@ -7,6 +7,8 @@ uniform float aberr = 0.0;
 uniform float impact = 0.0;
 uniform vec4 flash = vec4(0.0);
 uniform float desat = 0.0;
+uniform float halftone = 1.0;
+uniform float halftone_px = 7.0;
 
 const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
@@ -30,6 +32,11 @@ void fragment() {
 		c = floor(c * levels + b + 0.5) / levels;
 	}
 	float g = dot(c, vec3(0.299, 0.587, 0.114));
+	vec2 cell = FRAGCOORD.xy / halftone_px;
+	vec2 fc = fract(vec2(cell.x + floor(cell.y) * 0.5, cell.y)) - 0.5;
+	float shade = 1.0 - smoothstep(0.18, 0.5, g);
+	float dotm = 1.0 - smoothstep(shade * 0.48 - 0.06, shade * 0.48 + 0.06, length(fc));
+	c = mix(c, c * 0.5 + vec3(0.09, 0.08, 0.13) * 0.25, dotm * halftone * shade);
 	c = mix(c, vec3(g) * vec3(1.05, 0.85, 0.85), desat);
 	c = mix(c, flash.rgb, flash.a);
 	c *= 1.0 - smoothstep(0.45, 0.85, r) * 0.35;

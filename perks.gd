@@ -2,6 +2,8 @@ extends Node
 
 signal bought(id: String)
 
+const UI := preload("res://ui.gd")
+const Icons := preload("res://icons.gd")
 const STAT := Color(0.5, 0.9, 1.0)
 const AMMO := Color(1.0, 0.6, 0.3)
 const ITEM := Color(0.75, 0.55, 1.0)
@@ -174,99 +176,117 @@ func _build() -> void:
 	shop.visible = false
 	layer.add_child(shop)
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.02, 0.06, 0.72)
+	dim.color = Color(UI.NIGHT.r, UI.NIGHT.g, UI.NIGHT.b, 0.82)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shop.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shop.add_child(center)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
+	v.add_theme_constant_override("separation", 16)
 	center.add_child(v)
-	var title := _label("upgrade time!", 56, Color(1.0, 0.85, 0.3))
+	var title := UI.label("UPGRADE TIME!", 60, UI.YELLOW)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.pivot_offset = Vector2(300, 40)
+	title.rotation_degrees = -2.0
 	v.add_child(title)
-	token_label = _label("", 24, Color.WHITE)
+	token_label = UI.label("", 24, UI.PAPER)
 	token_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(token_label)
 	cards = HBoxContainer.new()
 	cards.alignment = BoxContainer.ALIGNMENT_CENTER
-	cards.add_theme_constant_override("separation", 18)
+	cards.add_theme_constant_override("separation", 26)
 	v.add_child(cards)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(row)
-	skip_btn = Button.new()
+	skip_btn = UI.button(Button.new(), UI.GREEN, 26, 320.0)
 	skip_btn.text = "continue"
-	skip_btn.add_theme_font_size_override("font_size", 24)
-	skip_btn.custom_minimum_size = Vector2(260, 52)
-	skip_btn.add_theme_stylebox_override("normal", _sb(Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.2)))
-	skip_btn.add_theme_stylebox_override("hover", _sb(Color(1, 1, 1, 0.2), Color(1, 1, 1, 0.5)))
-	skip_btn.add_theme_stylebox_override("focus", _sb(Color(1, 1, 1, 0.16), Color(1, 1, 1, 0.5)))
-	skip_btn.add_theme_stylebox_override("pressed", _sb(Color(1, 1, 1, 0.3), Color(1, 1, 1, 0.6)))
 	skip_btn.pressed.connect(close)
 	row.add_child(skip_btn)
 
 
-func _label(text: String, size: int, c: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", c)
-	l.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.1))
-	l.add_theme_constant_override("outline_size", maxi(4, size / 8))
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return l
-
-
-func _sb(bg: Color, border: Color) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = border
-	s.set_border_width_all(3)
-	s.set_corner_radius_all(16)
-	s.set_content_margin_all(16)
-	return s
-
-
 func _card(e: Dictionary) -> Button:
-	var c: Color = STAT if e.kind == "stat" else (AMMO if e.kind == "ammo" else ITEM)
+	var c: Color = UI.BLUE if e.kind == "stat" else (UI.ORANGE if e.kind == "ammo" else UI.PURPLE)
+	if int(e.cost) > 1:
+		c = UI.PINK
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(290, 300)
-	b.add_theme_stylebox_override("normal", _sb(Color(0.1, 0.1, 0.15, 0.96), c.darkened(0.3)))
-	b.add_theme_stylebox_override("hover", _sb(Color(c.r, c.g, c.b, 0.22), c))
-	b.add_theme_stylebox_override("focus", _sb(Color(c.r, c.g, c.b, 0.16), c))
-	b.add_theme_stylebox_override("pressed", _sb(Color(c.r, c.g, c.b, 0.35), c))
-	b.add_theme_stylebox_override("disabled", _sb(Color(0.06, 0.06, 0.08, 0.9), Color(1, 1, 1, 0.08)))
+	b.custom_minimum_size = Vector2(286, 392)
+	b.add_theme_stylebox_override("normal", UI.box(UI.PAPER, UI.INK, 5, 14, 9, 0.0))
+	b.add_theme_stylebox_override("hover", UI.box(UI.PAPER, c.darkened(0.25), 7, 14, 12, 0.0))
+	b.add_theme_stylebox_override("focus", UI.box(UI.PAPER, c.darkened(0.25), 7, 14, 12, 0.0))
+	b.add_theme_stylebox_override("pressed", UI.box(UI.PAPER.darkened(0.08), UI.INK, 5, 14, 3, 0.0))
+	b.add_theme_stylebox_override("disabled", UI.box(UI.PAPER.darkened(0.35), Color(UI.INK.r, UI.INK.g, UI.INK.b, 0.6), 5, 14, 0, 0.0))
+	b.resized.connect(func() -> void: b.pivot_offset = b.size * 0.5)
+	b.mouse_entered.connect(func() -> void: b.grab_focus())
+	b.focus_entered.connect(func() -> void: UI.wobble(b, 1.04, -1.5))
+	b.focus_exited.connect(func() -> void: UI.wobble(b, 1.0, 0.0))
+	var head := Panel.new()
+	head.add_theme_stylebox_override("panel", UI.box(c, UI.INK, 5, 14, 0, 0.0))
+	head.position = Vector2(0, 0)
+	head.size = Vector2(286, 168)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(head)
+	var dots := Control.new()
+	dots.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dots.draw.connect(func() -> void:
+		for y in range(14, 160, 14):
+			for x in range(14, 280, 14):
+				dots.draw_circle(Vector2(x + (7 if (y / 14) % 2 == 0 else 0), y), 2.2, c.darkened(0.18)))
+	head.add_child(dots)
+	var pic := Icons.new()
+	pic.id = String(e.id)
+	pic.accent = c
+	pic.position = Vector2(73, 14)
+	pic.size = Vector2(140, 140)
+	head.add_child(pic)
+	var tag := UI.label({"stat": "upgrade", "ammo": "ammo", "item": "item"}[e.kind] as String, 17, UI.INK, false)
+	var tag_box := PanelContainer.new()
+	tag_box.add_theme_stylebox_override("panel", UI.box(UI.PAPER, UI.INK, 3, 6, 3, 5.0))
+	tag_box.add_child(tag)
+	tag_box.position = Vector2(12, 10)
+	tag_box.rotation_degrees = -6.0
+	tag_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(tag_box)
 	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 18
-	v.offset_right = -18
-	v.offset_top = 16
-	v.offset_bottom = -16
-	v.add_theme_constant_override("separation", 8)
+	v.position = Vector2(18, 178)
+	v.size = Vector2(250, 200)
+	v.add_theme_constant_override("separation", 4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
-	var kind := _label({"stat": "upgrade", "ammo": "ammo", "item": "item"}[e.kind] as String, 16, c)
-	v.add_child(kind)
-	var nm := _label(e.name, 32, Color.WHITE)
+	var nm := UI.label(e.name, 30, UI.INK, false)
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nm.custom_minimum_size.x = 250
 	v.add_child(nm)
-	var desc := _label(e.desc, 19, Color(1, 1, 1, 0.8))
+	var desc := UI.label(e.desc, 19, Color(UI.INK.r, UI.INK.g, UI.INK.b, 0.8), false)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	desc.custom_minimum_size.x = 250
 	v.add_child(desc)
 	var have := int(owned.get(e.id, 0))
 	if have > 0 and e.kind == "stat":
-		v.add_child(_label("owned x%d" % have, 15, Color(1, 1, 1, 0.5)))
-	var cost := _label(("%d token" % e.cost) + ("s" if int(e.cost) > 1 else ""), 24, Color(1.0, 0.85, 0.3))
-	v.add_child(cost)
+		v.add_child(UI.label("you have x%d" % have, 16, Color(UI.INK.r, UI.INK.g, UI.INK.b, 0.5), false))
+	var cost := Control.new()
+	cost.position = Vector2(286 - 22 - 44 * int(e.cost), 392 - 62)
+	cost.size = Vector2(44 * int(e.cost), 44)
+	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost.draw.connect(func() -> void:
+		for i in int(e.cost):
+			var at := Vector2(22 + i * 40, 22)
+			cost.draw_circle(at, 21.0, UI.INK)
+			cost.draw_circle(at, 17.0, UI.YELLOW)
+			cost.draw_circle(at, 10.0, UI.ORANGE.lightened(0.2))
+			cost.draw_string(cost.get_theme_default_font(), at + Vector2(-6, 7), "T", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, UI.INK))
+	b.add_child(cost)
 	b.pressed.connect(func() -> void:
 		if tokens < int(e.cost):
+			UI.wobble(b, 0.96, 3.0)
 			return
 		tokens -= int(e.cost)
 		apply(String(e.id))
 		b.disabled = true
+		main.sfx.play("coin", 0.0, 0.8)
+		UI.wobble(b, 0.92, 4.0)
 		_refresh())
 	return b
 
@@ -278,6 +298,10 @@ func show_shop() -> void:
 		cards.add_child(_card(e))
 	open = true
 	shop.visible = true
+	var i := 0
+	for cd in cards.get_children():
+		UI.pop_in(cd, 0.08 * i)
+		i += 1
 	get_tree().paused = true
 	if not main.touch and not main.vr_on:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -287,7 +311,7 @@ func show_shop() -> void:
 
 
 func _refresh() -> void:
-	token_label.text = "tokens: %d   ·   tokens last this run only" % tokens
+	token_label.text = "you have %d token%s  ·  they only last this run" % [tokens, "" if tokens == 1 else "s"]
 	skip_btn.text = "continue" if tokens == 0 else "save tokens for later"
 
 

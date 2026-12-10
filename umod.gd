@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const UI := preload("res://ui.gd")
+
 const DUDES := [["noob", "noob"], ["speedy", "speedy"], ["hopper", "hopper"], ["thrower", "brick guy"], ["bomber", "bomber"],
 	["ninja", "ninja"], ["sniper", "sniper"], ["flyer", "flyer"], ["big", "big noob"], ["boss", "MEGA NOOB"]]
 const STUFF := [["crate", "crate"], ["barrel", "barrel"], ["ball", "beach ball"], ["bigball", "bowling ball"], ["stack", "crate tower"],
@@ -31,11 +33,7 @@ func _ready() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(center)
 	var panel := PanelContainer.new()
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color(0.1, 0.11, 0.14, 0.94)
-	ps.set_corner_radius_all(14)
-	ps.set_content_margin_all(20)
-	panel.add_theme_stylebox_override("panel", ps)
+	panel.add_theme_stylebox_override("panel", UI.panel(UI.GREEN))
 	center.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -66,11 +64,7 @@ func _ready() -> void:
 
 
 func _label(text: String, size: int, c: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", c)
-	return l
+	return UI.label(text, size, c)
 
 
 func _style(c: Color) -> StyleBoxFlat:
@@ -82,15 +76,9 @@ func _style(c: Color) -> StyleBoxFlat:
 
 
 func _btn(parent: Control, text: String, cb: Callable, accent: Color) -> Button:
-	var b := Button.new()
+	var b := UI.button(Button.new(), accent, 17, 150.0)
 	b.text = text
-	b.custom_minimum_size = Vector2(150, 44)
-	b.add_theme_font_size_override("font_size", 18)
-	b.add_theme_color_override("font_color", accent)
-	b.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.07)))
-	b.add_theme_stylebox_override("hover", _style(Color(accent.r, accent.g, accent.b, 0.25)))
-	b.add_theme_stylebox_override("focus", _style(Color(accent.r, accent.g, accent.b, 0.2)))
-	b.add_theme_stylebox_override("pressed", _style(Color(accent.r, accent.g, accent.b, 0.4)))
+	b.custom_minimum_size.y = 42
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b

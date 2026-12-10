@@ -135,6 +135,17 @@ func _ready() -> void:
 	world = World.new()
 	scene.add_child(world)
 	world.build()
+	if not OS.has_feature("mobile") and not vr_on:
+		var oq := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(2.0, 2.0)
+		oq.mesh = qm
+		var om := ShaderMaterial.new()
+		om.shader = preload("res://outline.gdshader")
+		oq.material_override = om
+		oq.extra_cull_margin = 16384.0
+		oq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		view.add_child(oq)
 	fx = Fx.new()
 	if vr_on and OS.has_feature("mobile"):
 		fx.max_gibs = 20
@@ -262,6 +273,7 @@ func _ready() -> void:
 		hud.rank_pop(n)
 		if n >= 6:
 			ach.unlock("untitled"))
+	horde.sticker.connect(func(p: Vector3, t: String, c: Color) -> void: hud.add_float(p, t, c, 30, true))
 	horde.float_text.connect(func(p: Vector3, t: String, c: Color, sz: int) -> void: hud.add_float(p, t, c, sz))
 	player.trick.connect(func(t: String, _g: float) -> void:
 		horde.bump(0.12)

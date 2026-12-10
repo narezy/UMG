@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const UI := preload("res://ui.gd")
+
 const Controls := preload("res://controls.gd")
 
 var main: Node
@@ -32,7 +34,7 @@ func _ready() -> void:
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(box)
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.08, 0.45)
+	dim.color = Color(UI.NIGHT.r, UI.NIGHT.g, UI.NIGHT.b, 0.5)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.add_child(dim)
 	var shade := TextureRect.new()
@@ -64,34 +66,15 @@ func _style(c: Color, radius: int, margin: float) -> StyleBoxFlat:
 
 
 func _label(text: String, size: int, color: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.1))
-	l.add_theme_constant_override("outline_size", maxi(3, size / 8))
-	return l
+	return UI.label(text, size, color)
 
 
 func _button(parent: Control, text: String, cb: Callable, accent := Color.WHITE, size := 26) -> Button:
-	var b := Button.new()
+	var b := UI.button(Button.new(), accent if accent != Color.WHITE else UI.SKY, size, 320.0)
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(320, 0)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	b.add_theme_font_size_override("font_size", size)
-	b.add_theme_color_override("font_color", accent)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_color_override("font_focus_color", Color.WHITE)
-	var n := _style(Color(1, 1, 1, 0.06), 10, 8)
-	n.content_margin_left = 18
-	b.add_theme_stylebox_override("normal", n)
-	for st: Array in [["hover", 0.28], ["focus", 0.22], ["pressed", 0.4]]:
-		var s := _style(Color(accent.r, accent.g, accent.b, st[1]), 10, 8)
-		s.content_margin_left = 18
-		b.add_theme_stylebox_override(st[0], s)
 	b.pressed.connect(cb)
-	b.mouse_entered.connect(func() -> void: b.grab_focus())
 	parent.add_child(b)
 	return b
 
@@ -134,7 +117,7 @@ func _build_main() -> void:
 
 
 func _section(parent: Control, text: String) -> void:
-	var l := _label(text, 18, Color(0.5, 0.9, 1.0))
+	var l := _label(text, 20, UI.YELLOW)
 	parent.add_child(l)
 
 
@@ -143,7 +126,7 @@ func _build_settings() -> void:
 	page_settings.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.add_child(page_settings)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _style(Color(0.09, 0.1, 0.14, 0.96), 16, 26))
+	panel.add_theme_stylebox_override("panel", UI.panel(UI.SKY))
 	page_settings.add_child(panel)
 	var v := VBoxContainer.new()
 	v.custom_minimum_size = Vector2(620, 0)
@@ -179,7 +162,7 @@ func _build_controls() -> void:
 	page_controls.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.add_child(page_controls)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _style(Color(0.09, 0.1, 0.14, 0.96), 16, 22))
+	panel.add_theme_stylebox_override("panel", UI.panel(UI.YELLOW))
 	page_controls.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)

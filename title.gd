@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const UI := preload("res://ui.gd")
+
 const Ach := preload("res://ach.gd")
 const Skins := preload("res://skins.gd")
 
@@ -74,13 +76,7 @@ func _ready() -> void:
 
 
 func _label(text: String, size: int, c: Color) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", c)
-	l.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.1))
-	l.add_theme_constant_override("outline_size", maxi(4, size / 7))
-	return l
+	return UI.label(text, size, c)
 
 
 func _style(c: Color, radius: int) -> StyleBoxFlat:
@@ -93,21 +89,11 @@ func _style(c: Color, radius: int) -> StyleBoxFlat:
 
 
 func _button(parent: Control, text: String, cb: Callable, accent: Color) -> Button:
-	var b := Button.new()
+	var b := UI.button(Button.new(), accent, 24, 340.0)
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(340, 0)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	b.add_theme_font_size_override("font_size", 24)
-	b.add_theme_color_override("font_color", accent)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_color_override("font_focus_color", Color.WHITE)
-	b.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.06), 10))
-	b.add_theme_stylebox_override("hover", _style(Color(accent.r, accent.g, accent.b, 0.28), 10))
-	b.add_theme_stylebox_override("focus", _style(Color(accent.r, accent.g, accent.b, 0.22), 10))
-	b.add_theme_stylebox_override("pressed", _style(Color(accent.r, accent.g, accent.b, 0.4), 10))
 	b.pressed.connect(cb)
-	b.mouse_entered.connect(func() -> void: b.grab_focus())
 	parent.add_child(b)
 	return b
 
@@ -125,11 +111,7 @@ func _build_ach() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ach_panel.add_child(center)
 	var panel := PanelContainer.new()
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color(0.1, 0.1, 0.14, 0.96)
-	ps.set_corner_radius_all(14)
-	ps.set_content_margin_all(22)
-	panel.add_theme_stylebox_override("panel", ps)
+	panel.add_theme_stylebox_override("panel", UI.panel(UI.YELLOW))
 	center.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
@@ -155,10 +137,19 @@ func _show_ach() -> void:
 		var got: bool = main.ach.got.has(a[0])
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
-		var bar := ColorRect.new()
-		bar.color = Color(1.0, 0.85, 0.3) if got else Color(1, 1, 1, 0.14)
-		bar.custom_minimum_size = Vector2(4, 38)
-		row.add_child(bar)
+		var medal := Control.new()
+		medal.custom_minimum_size = Vector2(48, 48)
+		medal.draw.connect(func() -> void:
+			var c := Vector2(24, 24)
+			if got:
+				UI.burst(medal, c, 22.0, 10, UI.YELLOW, 0.3)
+				medal.draw_circle(c, 11.0, UI.INK)
+				medal.draw_circle(c, 8.0, UI.ORANGE)
+			else:
+				medal.draw_circle(c, 20.0, UI.INK)
+				medal.draw_circle(c, 16.0, Color(0.32, 0.3, 0.4))
+				medal.draw_string(medal.get_theme_default_font(), c + Vector2(-6, 8), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.5)))
+		row.add_child(medal)
 		var t := VBoxContainer.new()
 		t.add_theme_constant_override("separation", -4)
 		t.add_child(_label(a[1], 22, Color(1.0, 0.85, 0.3) if got else Color(1, 1, 1, 0.42)))
@@ -182,11 +173,7 @@ func _build_skins() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	skins_panel.add_child(center)
 	var panel := PanelContainer.new()
-	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color(0.1, 0.1, 0.14, 0.96)
-	ps.set_corner_radius_all(14)
-	ps.set_content_margin_all(22)
-	panel.add_theme_stylebox_override("panel", ps)
+	panel.add_theme_stylebox_override("panel", UI.panel(UI.YELLOW))
 	center.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -268,24 +255,17 @@ func _refresh_skins() -> void:
 		var t := VBoxContainer.new()
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t.add_theme_constant_override("separation", -4)
-		t.add_child(_label(s.name, 22, Color.WHITE if own else Color(1, 1, 1, 0.45)))
-		t.add_child(_label(s.desc, 15, Color(1, 1, 1, 0.75) if own else Color(1, 1, 1, 0.32)))
+		t.add_child(_label(s.name, 22, UI.PAPER if own else Color(UI.PAPER.r, UI.PAPER.g, UI.PAPER.b, 0.45)))
+		t.add_child(_label(s.desc, 15, UI.SKY if own else Color(1, 1, 1, 0.32)))
 		row.add_child(t)
-		var act := Button.new()
-		act.custom_minimum_size = Vector2(126, 40)
-		act.add_theme_font_size_override("font_size", 18)
+		var act := UI.button(Button.new(), UI.GREEN, 17, 130.0)
 		if eq:
 			act.text = "equipped"
 			act.disabled = true
-			act.add_theme_color_override("font_disabled_color", Color(0.55, 0.95, 0.76))
-			act.add_theme_stylebox_override("disabled", _style(Color(0.55, 0.82, 0.69, 0.22), 8))
+			act.add_theme_stylebox_override("disabled", UI.box(UI.GREEN, UI.INK, 4, 10, 0, 8.0))
+			act.add_theme_color_override("font_disabled_color", UI.INK)
 		elif own:
 			act.text = "equip"
-			act.add_theme_color_override("font_color", Color.WHITE)
-			act.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.12), 8))
-			act.add_theme_stylebox_override("hover", _style(Color(0.55, 0.82, 0.69, 0.35), 8))
-			act.add_theme_stylebox_override("focus", _style(Color(0.55, 0.82, 0.69, 0.28), 8))
-			act.add_theme_stylebox_override("pressed", _style(Color(0.55, 0.82, 0.69, 0.48), 8))
 			act.pressed.connect(func() -> void:
 				main.skins.equip(id)
 				main.sfx.play("trick", -4.0, 1.25)
@@ -293,8 +273,6 @@ func _refresh_skins() -> void:
 		else:
 			act.text = "locked"
 			act.disabled = true
-			act.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.35))
-			act.add_theme_stylebox_override("disabled", _style(Color(1, 1, 1, 0.04), 8))
 		row.add_child(act)
 		skins_rows.add_child(row)
 

@@ -94,5 +94,11 @@ void light() {
 		float b = bayer4(FRAGCOORD.xy);
 		ndl = clamp(floor(ndl * 10.0 + b + 0.5) / 10.0, 0.0, 1.0);
 	}
-	DIFFUSE_LIGHT += ndl * ATTENUATION * LIGHT_COLOR / PI;
+	if (ps1_vr < 0.5) {
+		float l = ndl * ATTENUATION;
+		ndl = l > 0.5 ? 1.0 : (l > 0.12 ? 0.6 : 0.3);
+		DIFFUSE_LIGHT += ndl * LIGHT_COLOR / PI;
+	} else {
+		DIFFUSE_LIGHT += ndl * ATTENUATION * LIGHT_COLOR / PI;
+	}
 }
