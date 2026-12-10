@@ -5,6 +5,7 @@ const StickerArt := preload("res://sticker_art.gd")
 const MAX_GIBS := 90
 
 var max_gibs := MAX_GIBS
+var low_fx := false
 var gibs: Array[RigidBody3D] = []
 var spark_mat: StandardMaterial3D
 var blob_tex: ImageTexture
@@ -31,6 +32,8 @@ func _ready() -> void:
 
 
 func blob(parent: Node3D, size: float) -> Decal:
+	if low_fx:
+		return null
 	var d := Decal.new()
 	d.texture_albedo = blob_tex
 	d.size = Vector3(size, 40.0, size)
@@ -104,12 +107,6 @@ func dart(a: Vector3, b: Vector3, c: Color) -> void:
 
 func flash(pos: Vector3, big: bool, col := Color(-1, 0, 0)) -> void:
 	var fc := col if col.r >= 0.0 else Color(1.0, 0.85, 0.45)
-	var l := OmniLight3D.new()
-	l.light_color = fc
-	l.light_energy = 7.0 if big else 4.0
-	l.omni_range = 12.0 if big else 7.0
-	add_child(l)
-	l.global_position = pos
 	var s := SphereMesh.new()
 	s.radius = 0.32 if big else 0.16
 	s.height = s.radius * 2.0
@@ -117,10 +114,17 @@ func flash(pos: Vector3, big: bool, col := Color(-1, 0, 0)) -> void:
 	s.rings = 3
 	var mi := _glow_mesh(s, fc, 4.0)
 	mi.global_position = pos
-	var tw := l.create_tween()
-	tw.tween_property(l, "light_energy", 0.0, 0.07)
-	tw.parallel().tween_property(mi, "scale", Vector3.ZERO, 0.07)
-	tw.tween_callback(l.queue_free)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3.ZERO, 0.07)
+	if not low_fx:
+		var l := OmniLight3D.new()
+		l.light_color = fc
+		l.light_energy = 7.0 if big else 4.0
+		l.omni_range = 12.0 if big else 7.0
+		add_child(l)
+		l.global_position = pos
+		tw.parallel().tween_property(l, "light_energy", 0.0, 0.07)
+		tw.tween_callback(l.queue_free)
 	tw.tween_callback(mi.queue_free)
 
 
@@ -281,12 +285,6 @@ func stretch(mi: MeshInstance3D, a: Vector3, b: Vector3) -> void:
 
 
 func explosion(pos: Vector3, radius: float) -> void:
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.6, 0.25)
-	l.light_energy = 12.0
-	l.omni_range = radius * 3.0
-	add_child(l)
-	l.global_position = pos + Vector3.UP
 	var s := SphereMesh.new()
 	s.radius = 1.0
 	s.height = 2.0
@@ -297,16 +295,23 @@ func explosion(pos: Vector3, radius: float) -> void:
 	ball.scale = Vector3.ONE * 0.3
 	var tw := ball.create_tween()
 	tw.tween_property(ball, "scale", Vector3.ONE * radius * 0.7, 0.12).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(l, "light_energy", 0.0, 0.45)
+	if not low_fx:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.6, 0.25)
+		l.light_energy = 12.0
+		l.omni_range = radius * 3.0
+		add_child(l)
+		l.global_position = pos + Vector3.UP
+		tw.parallel().tween_property(l, "light_energy", 0.0, 0.45)
+		tw.tween_callback(l.queue_free)
 	tw.tween_property(ball, "scale", Vector3.ZERO, 0.2)
 	tw.tween_callback(ball.queue_free)
-	tw.tween_callback(l.queue_free)
-	burst(pos + Vector3.UP * 0.5, Color(1.0, 0.55, 0.15), 40, 22.0, 0.3, 0.8)
-	burst(pos + Vector3.UP * 0.5, Color(1.0, 0.9, 0.4), 25, 30.0, 0.18, 0.5)
-	burst(pos + Vector3.UP * 0.5, Color(0.25, 0.25, 0.28), 20, 9.0, 0.5, 1.4)
+	burst(pos + Vector3.UP * 0.5, Color(1.0, 0.55, 0.15), 20 if low_fx else 40, 22.0, 0.3, 0.8)
+	burst(pos + Vector3.UP * 0.5, Color(1.0, 0.9, 0.4), 12 if low_fx else 25, 30.0, 0.18, 0.5)
+	burst(pos + Vector3.UP * 0.5, Color(0.25, 0.25, 0.28), 10 if low_fx else 20, 9.0, 0.5, 1.4)
 	shockwave(pos, radius * 1.2)
-	debris(pos, 7, Color(0.45, 0.2, 0.15), 14.0)
-	smoke(pos + Vector3.UP, 14, 1.0)
+	debris(pos, 4 if low_fx else 7, Color(0.45, 0.2, 0.15), 14.0)
+	smoke(pos + Vector3.UP, 8 if low_fx else 14, 1.0)
 
 
 func orb_mesh() -> MeshInstance3D:
@@ -430,18 +435,21 @@ func lightning(pos: Vector3, c: Color) -> void:
 		root.add_child(mi)
 		mi.global_transform = Transform3D(_look_basis(d), (p + prev) * 0.5)
 		prev = p
-	var l := OmniLight3D.new()
-	l.light_color = c.lightened(0.4)
-	l.light_energy = 10.0
-	l.omni_range = 18.0
-	root.add_child(l)
-	l.global_position = pos + Vector3.UP * 2.0
 	var tw := root.create_tween()
 	tw.tween_callback(root.hide).set_delay(0.06)
 	tw.tween_callback(root.show).set_delay(0.04)
-	tw.tween_property(l, "light_energy", 0.0, 0.25)
+	if not low_fx:
+		var l := OmniLight3D.new()
+		l.light_color = c.lightened(0.4)
+		l.light_energy = 10.0
+		l.omni_range = 18.0
+		root.add_child(l)
+		l.global_position = pos + Vector3.UP * 2.0
+		tw.tween_property(l, "light_energy", 0.0, 0.25)
+	else:
+		tw.tween_interval(0.2)
 	tw.tween_callback(root.queue_free)
-	burst(pos + Vector3.UP * 0.5, c.lightened(0.3), 24, 14.0, 0.14, 0.5)
+	burst(pos + Vector3.UP * 0.5, c.lightened(0.3), 12 if low_fx else 24, 14.0, 0.14, 0.5)
 	dust(pos, 4.0)
 
 
@@ -471,23 +479,46 @@ func update_speed(vel: Vector3) -> void:
 var stickers: Array[Node3D] = []
 
 
+func _free_sticker(o: Node3D) -> void:
+	stickers.erase(o)
+	if is_instance_valid(o):
+		if o.has_meta("tw"):
+			var tw: Tween = o.get_meta("tw")
+			if tw:
+				tw.kill()
+		o.queue_free()
+
+
+func _sticker_pop(v: float, r: Node3D) -> void:
+	if is_instance_valid(r):
+		r.set_meta("pop", v)
+
+
+func _sticker_fade(a: float, r: Node3D, sp: Sprite3D) -> void:
+	if is_instance_valid(sp):
+		sp.modulate.a = a
+	if is_instance_valid(r):
+		r.set_meta("pop", 0.8 + 0.2 * a)
+
+
 func sticker(pos: Vector3, text: String, c: Color) -> void:
 	for o in stickers.duplicate():
 		if is_instance_valid(o) and o.global_position.distance_to(pos) < 3.0:
-			stickers.erase(o)
-			o.queue_free()
+			_free_sticker(o)
 	while stickers.size() >= 4:
 		var old: Node3D = stickers.pop_front()
-		if is_instance_valid(old):
-			old.queue_free()
+		_free_sticker(old)
 	var root := Node3D.new()
 	add_child(root)
 	root.global_position = pos + Vector3.UP * 0.3
 	var vp := SubViewport.new()
-	vp.size = Vector2i(640, 320)
+	vp.size = Vector2i(320, 160) if low_fx else Vector2i(640, 320)
+	if low_fx:
+		vp.size_2d_override = Vector2i(640, 320)
+		vp.size_2d_override_stretch = true
 	vp.transparent_bg = true
-	vp.msaa_2d = Viewport.MSAA_4X
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	vp.msaa_2d = Viewport.MSAA_DISABLED if low_fx else Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	root.add_child(vp)
 	var art := StickerArt.new()
 	art.text = text
@@ -500,7 +531,7 @@ func sticker(pos: Vector3, text: String, c: Color) -> void:
 	vp.add_child(art)
 	var sp := Sprite3D.new()
 	sp.texture = vp.get_texture()
-	sp.pixel_size = 0.0040
+	sp.pixel_size = 0.0080 if low_fx else 0.0040
 	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sp.shaded = false
 	sp.transparent = true
@@ -509,22 +540,17 @@ func sticker(pos: Vector3, text: String, c: Color) -> void:
 	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(sp)
-	get_tree().process_frame.connect(func() -> void:
-		if is_instance_valid(sp):
-			sp.pixel_size = 0.0041, CONNECT_ONE_SHOT)
 	stickers.append(root)
 	root.set_meta("pop", 0.4)
 	_size_sticker(root)
 	var tw := root.create_tween()
+	root.set_meta("tw", tw)
 	tw.set_ignore_time_scale(true)
-	tw.tween_method(func(v: float) -> void: root.set_meta("pop", v), 0.4, 1.0, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sp, "pixel_size", 0.0082 if low_fx else 0.0041, 0.02)
+	tw.parallel().tween_method(_sticker_pop.bind(root), 0.4, 1.0, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(0.42)
-	tw.tween_method(func(a: float) -> void:
-		sp.modulate.a = a
-		root.set_meta("pop", 0.8 + 0.2 * a), 1.0, 0.0, 0.25)
-	tw.tween_callback(func() -> void:
-		stickers.erase(root)
-		root.queue_free())
+	tw.tween_method(_sticker_fade.bind(root, sp), 1.0, 0.0, 0.25)
+	tw.tween_callback(_free_sticker.bind(root))
 
 
 func _size_sticker(r: Node3D) -> void:

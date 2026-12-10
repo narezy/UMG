@@ -59,7 +59,7 @@ ps1_res={
 
 openxr/enabled.pico=true
 openxr/reference_space=2
-openxr/foveation_level=0
-openxr/foveation_dynamic=false
+openxr/foveation_level=2
+openxr/foveation_dynamic=true
 shaders/enabled=true
 shaders/enabled.phone=false

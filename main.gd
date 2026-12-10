@@ -139,10 +139,6 @@ func _ready() -> void:
 	world = World.new()
 	scene.add_child(world)
 	world.build()
-	world_old = WorldOld.new()
-	world_old.position = OLD_MAP
-	view.add_child(world_old)
-	world_old.build()
 	if not OS.has_feature("mobile") and not vr_on:
 		var oq := MeshInstance3D.new()
 		var qm := QuadMesh.new()
@@ -156,7 +152,8 @@ func _ready() -> void:
 		view.add_child(oq)
 	fx = Fx.new()
 	if vr_on and OS.has_feature("mobile"):
-		fx.max_gibs = 20
+		fx.max_gibs = 16
+		fx.low_fx = true
 	scene.add_child(fx)
 	player = Player.new()
 	scene.add_child(player)
@@ -177,7 +174,6 @@ func _ready() -> void:
 	scene.add_child(props)
 	props.build()
 	props.spawn(world.prop_spots)
-	props.spawn(world_old.prop_spots)
 	coins = Coins.new()
 	coins.player = player
 	coins.fx = fx
@@ -186,7 +182,6 @@ func _ready() -> void:
 	coins.bank = bank
 	scene.add_child(coins)
 	coins.build(world.coin_spots)
-	coins.build(world_old.coin_spots)
 	gun.coins = coins
 	horde.coins = coins
 	ach = Ach.new()
@@ -291,8 +286,6 @@ func _ready() -> void:
 			tutorial.event("hop"))
 	world.player = player
 	world.ring_passed.connect(_on_ring)
-	world_old.player = player
-	world_old.ring_passed.connect(_on_ring)
 	coins.ricochet.connect(_on_ricochet)
 	coins.picked.connect(func(n: int) -> void:
 		hud.coin(n)
@@ -411,7 +404,7 @@ func _environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.7, 0.83, 0.97)
 	env.fog_sky_affect = 0.0
-	env.glow_enabled = true
+	env.glow_enabled = not (vr_on and OS.has_feature("mobile"))
 	env.glow_intensity = 0.6
 	env.glow_hdr_threshold = 1.2
 	var we := WorldEnvironment.new()
@@ -444,6 +437,9 @@ func _resize() -> void:
 
 func open_title() -> void:
 	mode = "title"
+	world.visible = true
+	if world_old != null:
+		world_old.visible = false
 	slow_forced = false
 	tutorial.stop()
 	umod.opened = false
@@ -473,8 +469,26 @@ func open_title() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+func _ensure_old_world() -> void:
+	if world_old != null:
+		return
+	world_old = WorldOld.new()
+	world_old.position = OLD_MAP
+	scene.add_child(world_old)
+	world_old.build()
+	world_old.player = player
+	world_old.ring_passed.connect(_on_ring)
+	props.spawn(world_old.prop_spots)
+	coins.build(world_old.coin_spots)
+
+
 func start(m: String) -> void:
 	mode = m
+	if m == "umod":
+		_ensure_old_world()
+	world.visible = m != "umod"
+	if world_old != null:
+		world_old.visible = m == "umod"
 	title.close()
 	tutorial.stop()
 	umod.opened = false
@@ -602,11 +616,13 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec()
-	var ts := 0.35 if slow_forced else 1.0
-	if now < slow_until:
-		ts = minf(ts, 0.55 if vr_on else 0.3)
-	if now < stop_until and not vr_on:
-		ts = 0.05
+	var ts := 1.0
+	if not vr_on:
+		ts = 0.35 if slow_forced else 1.0
+		if now < slow_until:
+			ts = minf(ts, 0.3)
+		if now < stop_until:
+			ts = 0.05
 	Engine.time_scale = ts
 	_post(now)
 	if mode == "title" and not vr_on:
@@ -738,7 +754,7 @@ func _post(now: int) -> void:
 		env.background_mode = Environment.BG_COLOR if sil else Environment.BG_SKY
 		env.background_color = Color.BLACK
 		env.fog_enabled = not sil
-		env.glow_enabled = not sil
+		env.glow_enabled = not sil and not (vr_on and OS.has_feature("mobile"))
 		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if sil else Environment.TONE_MAPPER_FILMIC
 		var ov: Material = Look.sil() if sil else null
 		for n in gun.parry_nodes:

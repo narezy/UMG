@@ -62,10 +62,12 @@ var punch_ready := false
 var punch_cd_l := 0.0
 var punch_cd_r := 0.0
 var last_usec := 0
+var hz_synced := false
 
 
 func setup() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = -100
 	var p: CharacterBody3D = main.player
 	p.vr = true
 	origin = XROrigin3D.new()
@@ -133,10 +135,8 @@ func setup() -> void:
 		_haptic(right, 0.9, 0.1))
 	main.view.use_xr = true
 	ui = SubViewport.new()
-	ui.size = Vector2i(1920, 1080)
-	ui.size_2d_override = Vector2i(1280, 720)
-	ui.size_2d_override_stretch = true
-	ui.msaa_2d = Viewport.MSAA_2X
+	ui.size = Vector2i(1280, 720)
+	ui.msaa_2d = Viewport.MSAA_DISABLED
 	ui.transparent_bg = true
 	ui.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	ui.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -503,6 +503,13 @@ func _turn(rad: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if not hz_synced:
+		var xri := XRServer.find_interface("OpenXR") as OpenXRInterface
+		if xri != null:
+			var rate := xri.display_refresh_rate
+			if rate >= 60.0:
+				Engine.physics_ticks_per_second = roundi(rate)
+				hz_synced = true
 	var now_us := Time.get_ticks_usec()
 	var real_dt := clampf((now_us - last_usec) / 1000000.0, 0.004, 0.05) if last_usec > 0 else clampf(delta, 0.004, 0.05)
 	last_usec = now_us
@@ -551,18 +558,20 @@ func _process(delta: float) -> void:
 
 
 func _center() -> void:
+	if get_tree().paused:
+		return
 	var p: CharacterBody3D = main.player
 	var off := cam.global_position - p.global_position
 	off.y = 0.0
-	if off.length() < 0.002:
+	if off.length() < 0.02:
 		return
 	var before := p.global_position
-	if off.length() < 1.5 and not get_tree().paused:
+	if off.length() < 1.5:
 		p.move_and_collide(off)
 	var moved := p.global_position - before
-	var after := cam.global_position - p.global_position
-	after.y = 0.0
-	origin.global_position -= after
+	var cp := cam.position
+	origin.position.x = -cp.x
+	origin.position.z = -cp.z
 	if moved.length_squared() > 0.000001:
 		g_last_pos += moved
 

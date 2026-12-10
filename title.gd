@@ -58,7 +58,7 @@ func _ready() -> void:
 	col.add_child(_label("untitled", 66, Color.WHITE))
 	var l2 := _label("momentum game", 36, Color(1.0, 0.85, 0.3))
 	col.add_child(l2)
-	col.add_child(_label("v0.4", 16, Color(1, 1, 1, 0.5)))
+	col.add_child(_label("v0.1", 16, Color(1, 1, 1, 0.5)))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 10)
 	col.add_child(gap)

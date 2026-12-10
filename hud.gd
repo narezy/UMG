@@ -78,6 +78,8 @@ var ach_desc: Label
 var ach_queue: Array = []
 var ach_showing := false
 var tool_label: Label
+var ver_label: Label
+var fps_t := 0.0
 const RANK_COLORS := [Color.WHITE, Color(0.6, 1.0, 0.6), Color(0.45, 0.85, 1.0), Color(1.0, 0.85, 0.3), Color(1.0, 0.55, 0.2), Color(1.0, 0.3, 0.4), Color(1.0, 0.4, 1.0)]
 
 
@@ -110,9 +112,9 @@ func _ready() -> void:
 	var title := _label("untitled momentum game", 22)
 	title.position = Vector2(18.0, 12.0)
 	root.add_child(title)
-	var ver := _label("v0.4", 14, Color(1, 1, 1, 0.6))
-	ver.position = Vector2(20.0, 40.0)
-	root.add_child(ver)
+	ver_label = _label("v0.1", 14, Color(1, 1, 1, 0.6))
+	ver_label.position = Vector2(20.0, 40.0)
+	root.add_child(ver_label)
 
 	dot = ColorRect.new()
 	dot.color = Color(1, 1, 1, 0.85)
@@ -445,7 +447,10 @@ func _process(delta: float) -> void:
 		var f := clampf(player.stamina - i, 0.0, 1.0)
 		pips[i].size.x = 46.0 * f
 		pips[i].color = Color(1, 1, 1, 0.95) if f >= 1.0 else Color(1, 1, 1, 0.45)
-	lines.material.set_shader_parameter("amount", clampf((s - 24.0) / 45.0, 0.0, 1.0))
+	var la := clampf((s - 24.0) / 45.0, 0.0, 1.0)
+	lines.visible = la > 0.001
+	if lines.visible:
+		lines.material.set_shader_parameter("amount", la)
 	click.visible = not main.touch and not main.vr_on and main.mode != "title" and not main.umod.opened and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not get_tree().paused
 	best_cd -= delta
 	var hp: float = player.hp
@@ -483,7 +488,10 @@ func _process(delta: float) -> void:
 	marker.modulate.a = clampf(marker_t / 0.12, 0.0, 1.0)
 	hurt_a = maxf(hurt_a - delta * 1.2, 0.0)
 	var low := clampf((35.0 - hp) / 35.0, 0.0, 1.0) * (0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.008))
-	vignette.material.set_shader_parameter("amount", maxf(hurt_a, low))
+	var va := maxf(hurt_a, low)
+	vignette.visible = va > 0.001
+	if vignette.visible:
+		vignette.material.set_shader_parameter("amount", va)
 	var big: bool = gun.can_hook or player.hook_on or gun.held != null
 	var ds := 5.0 if big else 2.0
 	dot.offset_left = -ds
@@ -509,7 +517,13 @@ func _process(delta: float) -> void:
 	for f in floats:
 		f.t += delta
 	floats = floats.filter(func(f: Dictionary) -> bool: return f.t < 1.1)
-	bubbles.queue_redraw()
+	if bubbles.visible:
+		bubbles.queue_redraw()
+	if main.vr_on:
+		fps_t -= delta
+		if fps_t <= 0.0:
+			fps_t = 0.4
+			ver_label.text = "v0.1  ·  %d fps" % Engine.get_frames_per_second()
 	hint.visible = not main.touch and main.mode != "tutorial"
 	hint.text = VR_HINT if main.vr_on else (UMOD_HINT if main.mode == "umod" else HINT)
 	hint_t += delta
