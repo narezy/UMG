@@ -66,7 +66,6 @@ var rank_label: Label
 var coin_label: Label
 var rank_bar: ColorRect
 var floats: Array = []
-var stickers: Array = []
 var boss_box: Control
 var boss_fill: ColorRect
 var tut_box: PanelContainer
@@ -510,7 +509,6 @@ func _process(delta: float) -> void:
 	for f in floats:
 		f.t += delta
 	floats = floats.filter(func(f: Dictionary) -> bool: return f.t < 1.1)
-	_tick_stickers(delta)
 	bubbles.queue_redraw()
 	hint.visible = not main.touch and main.mode != "tutorial"
 	hint.text = VR_HINT if main.vr_on else (UMOD_HINT if main.mode == "umod" else HINT)
@@ -529,7 +527,6 @@ func _draw_bubbles() -> void:
 	var k := bubbles.size / vs
 	var font := bubbles.get_theme_default_font()
 	_draw_floats(cam, k, font)
-	_draw_stickers(cam, k, font)
 	for e in horde.alive:
 		if not is_instance_valid(e) or e.dead:
 			continue
@@ -584,129 +581,6 @@ func _draw_floats(cam: Camera3D, k: Vector2, font: Font) -> void:
 		var c: Color = f.color
 		bubbles.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 9, Color(UI.INK.r, UI.INK.g, UI.INK.b, a))
 		bubbles.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(c.r, c.g, c.b, a))
-
-
-func add_sticker(pos: Vector3, text: String, c: Color) -> void:
-	stickers = stickers.filter(func(o: Dictionary) -> bool: return (o.pos as Vector3).distance_to(pos) > 3.0)
-	stickers.append({"pos": pos, "text": text, "color": c, "t": 0.0, "rot": randf_range(-0.16, 0.16), "vis": 1.0,
-		"shape": ["burst", "burst", "cloud", "pill"].pick_random(), "seed": randf() * TAU})
-	while stickers.size() > 4:
-		stickers.pop_front()
-
-
-func _sticker_size(text: String, font: Font) -> Vector2:
-	var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26)
-	return Vector2(ts.x + 46.0, 70.0)
-
-
-func _tick_stickers(delta: float) -> void:
-	var cam: Camera3D = player.cam
-	var vs := Vector2(main.view.size)
-	if vs.x < 1.0:
-		return
-	var k := bubbles.size / vs
-	var font := bubbles.get_theme_default_font()
-	var space := player.get_world_3d().direct_space_state
-	var keep := []
-	for s in stickers:
-		s.t += delta
-		if s.t > 0.95:
-			continue
-		var p: Vector3 = s.pos
-		var blocked := cam.is_position_behind(p)
-		if not blocked:
-			var q := PhysicsRayQueryParameters3D.create(cam.global_position, p, 1, [player.get_rid()])
-			blocked = not space.intersect_ray(q).is_empty()
-		if not blocked:
-			var sp := cam.unproject_position(p) * k
-			var half := _sticker_size(s.text, font) * 0.55
-			var rect := Rect2(sp - half, half * 2.0)
-			for e in horde.alive:
-				if e.dead or cam.is_position_behind(e.global_position):
-					continue
-				var top := cam.unproject_position(e.global_position + Vector3.UP * float(e.top)) * k
-				var bot := cam.unproject_position(e.global_position) * k
-				var hgt := absf(bot.y - top.y)
-				var er := Rect2(Vector2(top.x - hgt * 0.32, top.y), Vector2(hgt * 0.64, hgt))
-				if er.intersects(rect):
-					blocked = true
-					break
-		s.vis = move_toward(float(s.vis), 0.0 if blocked else 1.0, delta * 14.0)
-		keep.append(s)
-	stickers = keep
-
-
-func _shape_pts(shape: String, w: float, h: float, grow: float, seed_v: float) -> Array:
-	var out := []
-	match shape:
-		"burst":
-			var n := 22
-			var poly := PackedVector2Array()
-			for i in n:
-				var a := TAU * i / n + seed_v
-				var r := 1.0 if i % 2 == 0 else 0.72 + 0.06 * sin(i * 1.7 + seed_v * 3.0)
-				var v := Vector2(cos(a) * w * 0.62, sin(a) * h * 0.72) * r
-				poly.append(v + v.normalized() * grow)
-			out.append(["poly", poly])
-		"cloud":
-			for i in 8:
-				var a := TAU * i / 8.0 + seed_v * 0.3
-				var at := Vector2(cos(a) * w * 0.36, sin(a) * h * 0.26)
-				out.append(["circle", at, h * 0.3 + grow])
-			out.append(["circle", Vector2.ZERO, h * 0.38 + grow])
-			out.append(["rect", Rect2(-w * 0.36 - grow, -h * 0.26 - grow, w * 0.72 + grow * 2.0, h * 0.52 + grow * 2.0)])
-		_:
-			out.append(["pill", Rect2(-w * 0.5 - grow, -h * 0.32 - grow, w + grow * 2.0, h * 0.64 + grow * 2.0)])
-	return out
-
-
-func _fill_shape(parts: Array, off: Vector2, c: Color) -> void:
-	for part: Array in parts:
-		match String(part[0]):
-			"poly":
-				var pts := PackedVector2Array()
-				for v: Vector2 in part[1]:
-					pts.append(v + off)
-				bubbles.draw_colored_polygon(pts, c)
-			"circle":
-				bubbles.draw_circle((part[1] as Vector2) + off, part[2], c, true, -1.0, true)
-			"rect":
-				var r: Rect2 = part[1]
-				bubbles.draw_rect(Rect2(r.position + off, r.size), c)
-			"pill":
-				var r: Rect2 = part[1]
-				var sb := StyleBoxFlat.new()
-				sb.bg_color = c
-				sb.set_corner_radius_all(int(r.size.y * 0.5))
-				bubbles.draw_style_box(sb, Rect2(r.position + off, r.size))
-
-
-func _draw_stickers(cam: Camera3D, k: Vector2, font: Font) -> void:
-	for s in stickers:
-		var p: Vector3 = s.pos
-		if cam.is_position_behind(p):
-			continue
-		var t: float = s.t
-		var a: float = clampf((0.95 - t) / 0.25, 0.0, 1.0) * float(s.vis)
-		if a <= 0.01:
-			continue
-		var sp := cam.unproject_position(p) * k
-		var pop := 1.0 + maxf(0.0, 0.12 - t) * 3.5
-		var sc := pop * (0.9 + 0.1 * clampf((0.95 - t) / 0.25, 0.0, 1.0))
-		var text: String = s.text
-		var fs := 26
-		var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		var sz := _sticker_size(text, font)
-		var c: Color = s.color
-		var shape: String = s.shape
-		var sd: float = s.seed
-		bubbles.draw_set_transform(sp, float(s.rot), Vector2.ONE * sc)
-		var outer := _shape_pts(shape, sz.x, sz.y, 6.0, sd)
-		_fill_shape(outer, Vector2(3, 5), Color(0, 0, 0, 0.28 * a))
-		_fill_shape(outer, Vector2.ZERO, Color(1, 1, 1, a))
-		_fill_shape(_shape_pts(shape, sz.x, sz.y, 0.0, sd), Vector2.ZERO, Color(c.r, c.g, c.b, a))
-		bubbles.draw_string(font, Vector2(-ts.x * 0.5, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(UI.INK.r, UI.INK.g, UI.INK.b, a))
-	bubbles.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func add_float(pos: Vector3, text: String, c: Color, size: int) -> void:

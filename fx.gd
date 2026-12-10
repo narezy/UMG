@@ -1,6 +1,7 @@
 extends Node3D
 
 const Look := preload("res://look.gd")
+const StickerArt := preload("res://sticker_art.gd")
 const MAX_GIBS := 90
 
 var max_gibs := MAX_GIBS
@@ -467,92 +468,76 @@ func update_speed(vel: Vector3) -> void:
 		streaks.global_transform = Transform3D(_look_basis(dir), (streaks.get_parent() as Node3D).global_position + dir * 16.0 + Vector3.UP)
 
 
-var star_mesh: ArrayMesh
 var stickers: Array[Node3D] = []
-var sticker_font: Font
-
-
-func _star() -> ArrayMesh:
-	if star_mesh:
-		return star_mesh
-	var verts := PackedVector3Array()
-	var n := 24
-	for i in n:
-		var a0 := TAU * i / n
-		var a1 := TAU * (i + 1) / n
-		var r0 := 1.0 if i % 2 == 0 else 0.64
-		var r1 := 1.0 if (i + 1) % 2 == 0 else 0.64
-		verts.append(Vector3.ZERO)
-		verts.append(Vector3(cos(a1) * r1, sin(a1) * r1, 0.0))
-		verts.append(Vector3(cos(a0) * r0, sin(a0) * r0, 0.0))
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	star_mesh = ArrayMesh.new()
-	star_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return star_mesh
-
-
-func _star_mat(c: Color, prio: int) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_color = c
-	m.render_priority = prio
-	return m
 
 
 func sticker(pos: Vector3, text: String, c: Color) -> void:
+	for o in stickers.duplicate():
+		if is_instance_valid(o) and o.global_position.distance_to(pos) < 3.0:
+			stickers.erase(o)
+			o.queue_free()
 	while stickers.size() >= 4:
 		var old: Node3D = stickers.pop_front()
 		if is_instance_valid(old):
 			old.queue_free()
-	if sticker_font == null:
-		sticker_font = load("res://fonts/ComicNeue-Bold.ttf")
 	var root := Node3D.new()
 	add_child(root)
-	root.global_position = pos
-	var r := 0.22 * text.length() + 0.35
-	var ink := MeshInstance3D.new()
-	ink.mesh = _star()
-	ink.scale = Vector3.ONE * (r + 0.09)
-	var ink_mat := _star_mat(Color(0.09, 0.08, 0.13), 1)
-	ink.material_override = ink_mat
-	ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(ink)
-	var fill := MeshInstance3D.new()
-	fill.mesh = _star()
-	fill.scale = Vector3.ONE * r
-	var fill_mat := _star_mat(c, 2)
-	fill.material_override = fill_mat
-	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(fill)
-	var l := Label3D.new()
-	l.text = text
-	l.font = sticker_font
-	l.font_size = 72
-	l.pixel_size = 0.006
-	l.outline_size = 14
-	l.modulate = Color(0.09, 0.08, 0.13)
-	l.outline_modulate = Color(1.0, 0.96, 0.87)
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.render_priority = 3
-	l.outline_render_priority = 2
-	l.double_sided = true
-	root.add_child(l)
+	root.global_position = pos + Vector3.UP * 0.3
+	var vp := SubViewport.new()
+	vp.size = Vector2i(640, 320)
+	vp.transparent_bg = true
+	vp.msaa_2d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(vp)
+	var art := StickerArt.new()
+	art.text = text
+	art.color = c
+	art.shape = ["burst", "burst", "cloud", "pill"].pick_random()
+	art.seed_v = randf() * TAU
+	art.size = Vector2(640, 320)
+	art.pivot_offset = Vector2(320, 160)
+	art.rotation = randf_range(-0.12, 0.12)
+	vp.add_child(art)
+	var sp := Sprite3D.new()
+	sp.texture = vp.get_texture()
+	sp.pixel_size = 0.0040
+	sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sp.shaded = false
+	sp.transparent = true
+	sp.double_sided = true
+	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	sp.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(sp)
+	get_tree().process_frame.connect(func() -> void:
+		if is_instance_valid(sp):
+			sp.pixel_size = 0.0041, CONNECT_ONE_SHOT)
 	stickers.append(root)
-	root.scale = Vector3.ONE * 0.4
+	root.set_meta("pop", 0.4)
+	_size_sticker(root)
 	var tw := root.create_tween()
-	tw.tween_property(root, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.32)
+	tw.set_ignore_time_scale(true)
+	tw.tween_method(func(v: float) -> void: root.set_meta("pop", v), 0.4, 1.0, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.42)
 	tw.tween_method(func(a: float) -> void:
-		ink_mat.albedo_color.a = a
-		fill_mat.albedo_color.a = a
-		l.modulate.a = a
-		l.outline_modulate.a = a
-		root.scale = Vector3.ONE * (0.75 + 0.25 * a), 1.0, 0.0, 0.25)
+		sp.modulate.a = a
+		root.set_meta("pop", 0.8 + 0.2 * a), 1.0, 0.0, 0.25)
 	tw.tween_callback(func() -> void:
 		stickers.erase(root)
 		root.queue_free())
+
+
+func _size_sticker(r: Node3D) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var d := 10.0
+	if cam:
+		d = cam.global_position.distance_to(r.global_position)
+	var vt := 2.0 * tan(deg_to_rad(cam.fov if cam else 95.0) * 0.5)
+	var h := clampf(0.14 * d * vt, 0.7, 2.3)
+	r.scale = Vector3.ONE * (h / 1.31) * float(r.get_meta("pop", 1.0))
+
+
+func _process(_delta: float) -> void:
+	for r in stickers:
+		if is_instance_valid(r):
+			_size_sticker(r)

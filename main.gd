@@ -26,7 +26,7 @@ const OLD_MAP := Vector3(4000.0, 0.0, 0.0)
 const WorldOld := preload("res://world_old.gd")
 const CFG_PATH := "user://settings.cfg"
 const BASE_SENS := 0.0022
-const PS1_HEIGHT := 360.0
+const PS1_HEIGHT := 540.0
 
 var settings := {
 	"sens": 1.0, "pad": 1.0, "fov": 95.0, "volume": 0.8, "fullscreen": false,
@@ -283,11 +283,7 @@ func _ready() -> void:
 		hud.rank_pop(n)
 		if n >= 6:
 			ach.unlock("untitled"))
-	horde.sticker.connect(func(p: Vector3, t: String, c: Color) -> void:
-		if vr_on:
-			fx.sticker(p, t, c)
-		else:
-			hud.add_sticker(p, t, c))
+	horde.sticker.connect(fx.sticker)
 	horde.float_text.connect(func(p: Vector3, t: String, c: Color, sz: int) -> void: hud.add_float(p, t, c, sz))
 	player.trick.connect(func(t: String, _g: float) -> void:
 		horde.bump(0.12)
