@@ -96,7 +96,15 @@ case "$TARGET" in
 	game) ps4 UMG-PS4 "untitled momentum game" UMGP00001 IV0000-UMGP00001_00-UNTITLEDMOMENTUM "${GAME_SRC[@]}" ;;
 	hello) ps4 UMG-PS4-hello "UMG PS4 test" UMGP00002 IV0000-UMGP00002_00-UMGPS4HELLOTEST0 hello ;;
 	pc) pc ;;
-	smoke) pc && UMG_HEADLESS=1 UMG_FRAMES=600 SDL_AUDIODRIVER=dummy ./build/pc/umg ;;
+	smoke)
+		gen
+		mkdir -p build/pc
+		files=()
+		for s in "${GAME_SRC[@]}" plat_sdl; do files+=("src/$s.c"); done
+		cc -O1 -g -std=gnu2x -fsanitize=address,undefined -fno-omit-frame-pointer -Ibuild/gen -Isrc "${files[@]}" -o build/pc/umg-asan $(pkg-config --cflags --libs sdl2) -lm -lpthread
+		UMG_HEADLESS=1 UMG_FRAMES="${UMG_FRAMES:-3000}" SDL_AUDIODRIVER=dummy ./build/pc/umg-asan
+		echo "smoke ok"
+		;;
 	clean) rm -rf build out ;;
 	*) echo "usage: ./build.sh [game|hello|pc|smoke|clean]"; exit 1 ;;
 esac
