@@ -249,16 +249,7 @@ func _refresh_skins() -> void:
 		var eq: bool = main.skins.equipped == id
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
-		var sw := HBoxContainer.new()
-		sw.add_theme_constant_override("separation", 2)
-		sw.custom_minimum_size = Vector2(66, 44)
-		for col_key: String in ["body", "barrel", "accent"]:
-			var cr := ColorRect.new()
-			var c: Color = s[col_key]
-			cr.color = c if own else c.darkened(0.65)
-			cr.custom_minimum_size = Vector2(20, 44)
-			sw.add_child(cr)
-		row.add_child(sw)
+		row.add_child(_skin_preview(s, own))
 		var t := VBoxContainer.new()
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t.add_theme_constant_override("separation", -4)
@@ -282,6 +273,50 @@ func _refresh_skins() -> void:
 			act.disabled = true
 		row.add_child(act)
 		skins_rows.add_child(row)
+
+
+func _skin_preview(s: Dictionary, own: bool) -> Control:
+	var frame := PanelContainer.new()
+	var st := UI.sticker(UI.SKY.lerp(UI.PAPER, 0.4) if own else Color(0.8, 0.79, 0.76), 4.0, 4)
+	frame.add_theme_stylebox_override("panel", st)
+	var box := SubViewportContainer.new()
+	box.stretch = true
+	box.custom_minimum_size = Vector2(150, 84)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(box)
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	box.add_child(vp)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(1, 1, 1)
+	env.ambient_light_energy = 0.7
+	var we := WorldEnvironment.new()
+	we.environment = env
+	vp.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(deg_to_rad(-40.0), deg_to_rad(35.0), 0.0)
+	vp.add_child(sun)
+	var cam := Camera3D.new()
+	cam.fov = 32.0
+	vp.add_child(cam)
+	cam.position = Vector3(0.95, 0.28, -0.14)
+	cam.look_at_from_position(cam.position, Vector3(0.0, -0.02, -0.14), Vector3.UP)
+	var pivot := Node3D.new()
+	pivot.position = Vector3(0.0, 0.0, -0.14)
+	vp.add_child(pivot)
+	var model := Skins.build_model(s, 1)
+	model.position = Vector3(0.0, 0.0, 0.14)
+	pivot.add_child(model)
+	var tw := pivot.create_tween().set_loops()
+	tw.tween_property(pivot, "rotation:y", TAU, 7.0).from(0.0)
+	if not own:
+		box.modulate = Color(0.12, 0.11, 0.16)
+	return frame
 
 
 func _show_skins() -> void:

@@ -12,6 +12,7 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform float glow = 0.0;
 uniform float flash = 0.0;
 uniform float hero = 0.0;
+uniform float lowpoly = 0.0;
 uniform vec2 uv_scale = vec2(0.0);
 
 varying vec2 uv_p;
@@ -27,6 +28,9 @@ float bayer4(vec2 fc) {
 }
 
 void vertex() {
+	if (ps1_on > 0.5 && ps1_vr < 0.5 && lowpoly > 0.0) {
+		VERTEX = round(VERTEX / lowpoly) * lowpoly;
+	}
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec2 uv;
 	if (uv_scale.x > 0.0) {
@@ -78,6 +82,9 @@ void fragment() {
 	if (ps1_vr > 0.5 && ps1_on > 0.5) {
 		float b = bayer4(FRAGCOORD.xy);
 		c = clamp(floor(c * 24.0 + b + 0.5) / 24.0, 0.0, 1.0);
+	}
+	if (ps1_on > 0.5 && ps1_vr < 0.5) {
+		NORMAL = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));
 	}
 	ALBEDO = mix(c, vec3(1.0), flash);
 	EMISSION = c * glow + vec3(flash * 0.8);

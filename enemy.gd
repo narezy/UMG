@@ -246,6 +246,13 @@ func _physics_process(delta: float) -> void:
 	if player.dead or down_t > 0.0:
 		want = Vector3.ZERO
 	want += sep
+	if is_on_floor() and want.length() > 0.5:
+		var ahead := global_position + want.normalized() * (1.4 + float(info.scale)) + Vector3.UP * 0.6
+		var eq := PhysicsRayQueryParameters3D.create(ahead, ahead + Vector3.DOWN * 9.0, 1)
+		if get_world_3d().direct_space_state.intersect_ray(eq).is_empty():
+			want = Vector3.ZERO
+			velocity.x *= 0.5
+			velocity.z *= 0.5
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
 	var accel := 30.0 if is_on_floor() or kind == "hopper" else 5.0
 	if stun > 0.0:
@@ -345,16 +352,19 @@ func _pads() -> void:
 		var o := c.get_collider()
 		if o == null or not o.has_meta("pad") or c.get_normal().y < 0.6:
 			continue
-		pad_cd = 0.5
+		pad_cd = 1.2
+		var tp: Vector3 = player.global_position - global_position
+		tp.y = 0.0
+		var toward := tp.normalized() * clampf(tp.length() * 0.6, 6.0, 16.0) if tp.length() > 0.5 else Vector3(randf_range(-8, 8), 0.0, randf_range(-8, 8))
 		var kind_p: String = o.get_meta("pad")
 		var power: float = o.get_meta("power")
 		var dir: Vector3 = o.get_meta("dir")
 		match kind_p:
 			"jump":
-				fling(Vector3(velocity.x, power, velocity.z) + dir * float(o.get_meta("push")))
+				fling(toward + Vector3.UP * power + dir * float(o.get_meta("push")))
 				say(Talk.pick("bounce"), 1.5)
 			"bounce":
-				fling(Vector3(velocity.x, 20.0, velocity.z))
+				fling(toward + Vector3.UP * 17.0)
 				say(Talk.pick("bounce"), 1.5)
 			"boost":
 				velocity += dir * power * 1.5

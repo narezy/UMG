@@ -127,6 +127,8 @@ func _part(parent: Node3D, center: Vector3, size: Vector3, color: Color, radius 
 	mi.position = center
 	parent.add_child(mi)
 	Look.paint(mi, color)
+	if size.z >= 0.02 and minf(size.x, minf(size.y, size.z)) > 0.25 * S:
+		Look.param(mi, "lowpoly", 0.06)
 	mi.set_meta("tint", color)
 	meshes.append(mi)
 	return mi
