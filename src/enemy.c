@@ -17,36 +17,57 @@ Enemy enemies[MAX_ENEMIES];
 
 static const char *NICKS[] = {"xX_noob_Xx", "guest_1337", "builderman", "oofer", "bacon_hair", "robloxian", "ez_win", "noob123", "speedrunner", "cool_kid", "bloxxer", "pro_gamer"};
 
-static void part(V3 root, M3 yb, M3 rot, V3 pivot, V3 off, V3 size, float sc, uint32_t col, int flags)
+static const uint32_t SKIN = 0xFFF7D140, SHIRT = 0xFF336BE6, PANTS = 0xFF61B84D, EYE = 0xFFFF261A;
+
+static void part(V3 root, M3 bb, M3 rot, V3 pivot, V3 off, V3 size, float sc, uint32_t col, int flags, float radius, int steps)
 {
 	V3 local = vadd(pivot, m3_apply(rot, off));
-	V3 c = vadd(root, m3_apply(yb, vmul(local, sc)));
-	M3 b = m3_mul(yb, rot);
-	r_box(c, b, vmul(size, 0.5f * sc), col, flags);
+	V3 c = vadd(root, m3_apply(bb, vmul(local, sc)));
+	M3 b = m3_mul(bb, rot);
+	if (steps > 0 && radius > 0.0f)
+		r_mesh(r_rounded_box(size, radius, steps), c, m3_scale(b, sc), col, flags);
+	else
+		r_box(c, b, vmul(size, 0.5f * sc), col, flags);
 }
 
-void avatar_draw(V3 pos, float yaw, float sc, uint32_t skin, uint32_t shirt, uint32_t pants, uint32_t eye, float walk, float amt, float arms, float punch, float flash, float lean)
+void avatar_pose(V3 root, M3 bb, float sc, uint32_t skin, uint32_t shirt, uint32_t pants, uint32_t eye, int angry, float walk, float amt, float arms, float punch, float flash, float kick)
 {
 	if (flash > 0.0f) {
 		skin = rgb_lerp(skin, 0xFFFFFFFF, flash);
 		shirt = rgb_lerp(shirt, 0xFFFFFFFF, flash);
 		pants = rgb_lerp(pants, 0xFFFFFFFF, flash);
 	}
-	M3 yb = m3_mul(m3_yaw(yaw), m3_pitch(lean));
+	float d = r_dist(root);
+	int steps = d < 9.0f ? 2 : (d < 32.0f ? 1 : 0);
+	float rr = 0.22f * S;
 	float sw = sinf(walk) * 0.75f * amt;
 	M3 id = m3_id();
-	part(pos, yb, m3_pitch(sw), v3(-0.5f * S, 2.0f * S, 0), v3(0, -S, 0), v3(S, 2 * S, S), sc, pants, 0);
-	part(pos, yb, m3_pitch(-sw), v3(0.5f * S, 2.0f * S, 0), v3(0, -S, 0), v3(S, 2 * S, S), sc, pants, 0);
-	part(pos, yb, id, v3(0, 3.0f * S, 0), v3(0, 0, 0), v3(2 * S, 2 * S, S), sc, shirt, 0);
-	part(pos, yb, id, v3(0, 4.6f * S, 0), v3(0, 0, 0), v3(1.2f * S, 1.2f * S, 1.2f * S), sc, skin, 0);
+	part(root, bb, m3_pitch(sw), v3(-0.5f * S, 2.0f * S, 0), v3(0, -S, 0), v3(S, 2 * S, S), sc, pants, 0, rr, steps);
+	part(root, bb, m3_pitch(-sw + kick * 1.6f), v3(0.5f * S, 2.0f * S, 0), v3(0, -S, 0), v3(S, 2 * S, S), sc, pants, 0, rr, steps);
+	part(root, bb, id, v3(0, 3.0f * S, 0), v3(0, 0, 0), v3(2 * S, 2 * S, S), sc, shirt, 0, rr, steps);
+	part(root, bb, id, v3(0, 4.6f * S, 0), v3(0, 0, 0), v3(1.2f * S, 1.2f * S, 1.2f * S), sc, skin, 0, 0.4f * S, steps);
 	float al = arms * 1.45f - sw * (1.0f - arms) + sinf(walk * 0.5f) * 0.08f * arms;
 	float ar = arms * 1.45f + sw * (1.0f - arms) + punch * 0.6f;
-	part(pos, yb, m3_pitch(al), v3(-1.5f * S, 3.75f * S, 0), v3(0, -0.75f * S, 0), v3(S, 2 * S, S), sc, skin, 0);
-	part(pos, yb, m3_pitch(ar), v3(1.5f * S, 3.75f * S, 0), v3(0, -0.75f * S, -punch * 0.5f * S), v3(S, 2 * S, S), sc, skin, 0);
-	float ez = -0.61f * S;
-	part(pos, yb, id, v3(-0.25f * S, 4.7f * S, ez), v3(0, 0, 0), v3(0.16f * S, 0.22f * S, 0.04f), sc, eye, R_GLOW);
-	part(pos, yb, id, v3(0.25f * S, 4.7f * S, ez), v3(0, 0, 0), v3(0.16f * S, 0.22f * S, 0.04f), sc, eye, R_GLOW);
-	part(pos, yb, id, v3(0, 4.3f * S, ez), v3(0, 0, 0), v3(0.42f * S, 0.08f * S, 0.04f), sc, 0xFF161420, R_GLOW);
+	part(root, bb, m3_pitch(al), v3(-1.5f * S, 3.75f * S, 0), v3(0, -0.75f * S, 0), v3(S, 2 * S, S), sc, skin, 0, rr, steps);
+	part(root, bb, m3_pitch(ar), v3(1.5f * S, 3.75f * S, 0), v3(0, -0.75f * S, -punch * 0.5f * S), v3(S, 2 * S, S), sc, skin, 0, rr, steps);
+	if (d > 45.0f)
+		return;
+	float ez = -0.6f * S - 0.012f;
+	for (int i = 0; i < 2; i++) {
+		float sx = i ? 0.2f : -0.2f;
+		M3 er = angry ? m3_roll(signf(sx) * 0.5f) : id;
+		part(root, bb, er, v3(sx * S, 4.7f * S, ez), v3(0, 0, 0), v3(0.1f * S, 0.16f * S, 0.02f), sc, eye, R_GLOW, 0, 0);
+		if (angry)
+			part(root, bb, m3_roll(signf(sx) * 0.45f), v3(sx * S, 4.9f * S, ez), v3(0, 0, 0), v3(0.3f * S, 0.07f * S, 0.02f), sc, 0xFF0D0808, R_GLOW, 0, 0);
+	}
+	if (angry)
+		part(root, bb, id, v3(0, 4.3f * S, ez), v3(0, 0, 0), v3(0.4f * S, 0.07f * S, 0.02f), sc, 0xFF0D0808, R_GLOW, 0, 0);
+}
+
+void avatar_draw(V3 pos, float yaw, float sc, uint32_t skin, uint32_t shirt, uint32_t pants, uint32_t eye, float walk, float amt, float arms, float punch, float flash, float lean)
+{
+	M3 bb = m3_mul(m3_yaw(yaw), m3_pitch(lean));
+	avatar_pose(pos, bb, sc, skin, shirt, pants, eye, 0, walk, amt, arms, punch, flash, 0.0f);
 }
 
 void enemies_reset(void)
@@ -80,10 +101,45 @@ int enemy_spawn(V3 pos)
 		V3 to = vsub(pl.pos, pos);
 		e->yaw = atan2f(-to.x, -to.z);
 		snprintf(e->nick, sizeof e->nick, "%s", NICKS[rng_u32() % (sizeof NICKS / sizeof NICKS[0])]);
-		fx_burst(vadd(pos, v3(0, 1.0f, 0)), rgbf(0.4f, 0.6f, 1.0f), 10, 6.0f, 0.12f, 0.5f);
+		fx_burst(vadd(pos, v3(0, 1.0f, 0)), rgbf(0.4f, 0.6f, 1.0f), 14, 7.0f, 0.12f, 0.5f);
+		for (int k = 0; k < 6; k++)
+			fx_burst(vadd(pos, v3(randr(-0.3f, 0.3f), 3.0f + k * 2.5f, randr(-0.3f, 0.3f))), rgbf(0.55f, 0.75f, 1.0f), 2, 2.0f, 0.18f, 0.35f);
 		return i;
 	}
 	return -1;
+}
+
+void enemy_fling(int i, V3 v)
+{
+	Enemy *e = &enemies[i];
+	if (!e->flying) {
+		e->fly_from = e->pos;
+	}
+	e->flying = 1;
+	e->fly_t = 0.0f;
+	e->wind = 0.0f;
+	e->vel = v;
+	e->on_floor = 0;
+	float s = clampf(vlen(v) * 0.35f, 5.0f, 22.0f);
+	e->spin = vmul(vnorm(v3(randr(-1, 1), randr(-0.5f, 0.5f), randr(-1, 1))), s);
+}
+
+void enemy_yank(int i, V3 toward)
+{
+	Enemy *e = &enemies[i];
+	if (!e->used || e->dead)
+		return;
+	V3 d = vsub(toward, e->pos);
+	float t = clampf(vlen(d) / 30.0f, 0.35f, 0.9f);
+	V3 v = vmul(d, 1.0f / t);
+	v.y += 0.5f * E_GRAVITY * t;
+	enemy_fling(i, v);
+}
+
+static void pop(Enemy *e)
+{
+	fx_gib(vadd(e->pos, v3(0, 0.9f, 0)), e->vel, SKIN, SHIRT, PANTS);
+	e->used = 0;
 }
 
 int enemy_hit(int i, float dmg, V3 push, int head)
@@ -93,21 +149,20 @@ int enemy_hit(int i, float dmg, V3 push, int head)
 		return 0;
 	e->hp -= dmg;
 	e->flash = 1.0f;
-	float big = vlen(push) > FLING;
+	int big = vlen(push) > FLING;
 	if (e->hp <= 0.0f) {
 		e->dead = 1;
-		e->dead_t = 0.0f;
-		V3 v = vadd(push, v3(0, 5.0f, 0));
-		if (!big)
-			v = vadd(vmul(push, 2.0f), v3(randr(-2, 2), 7.0f, randr(-2, 2)));
-		e->vel = vadd(v, vmul(e->vel, 0.3f));
-		e->spin = v3(randr(-8, 8), randr(-6, 6), randr(-8, 8));
-		horde_kill(vadd(e->pos, v3(0, 1.2f, 0)), head);
+		horde_kill(vadd(e->pos, v3(0, 1.2f, 0)), head, e->kicked ? "kick" : "shot");
+		if (big || e->flying) {
+			enemy_fling(i, vadd(vadd(push, v3(0, 5.0f, 0)), vmul(e->flying ? e->vel : v3(0, 0, 0), 0.5f)));
+		} else {
+			e->vel = push;
+			pop(e);
+		}
 		return 1;
 	}
 	if (big) {
-		e->vel = vadd(e->vel, push);
-		e->stun = 0.6f;
+		enemy_fling(i, push);
 	} else {
 		e->vel = vadd(e->vel, push);
 		e->stun = maxf(e->stun, 0.12f);
@@ -119,11 +174,11 @@ static void separate(void)
 {
 	for (int i = 0; i < MAX_ENEMIES; i++) {
 		Enemy *a = &enemies[i];
-		if (!a->used || a->dead)
+		if (!a->used || a->dead || a->flying)
 			continue;
 		for (int j = i + 1; j < MAX_ENEMIES; j++) {
 			Enemy *b = &enemies[j];
-			if (!b->used || b->dead)
+			if (!b->used || b->dead || b->flying)
 				continue;
 			V3 d = hflat(vsub(a->pos, b->pos));
 			float l2 = d.x * d.x + d.z * d.z;
@@ -138,6 +193,79 @@ static void separate(void)
 	}
 }
 
+static void ram(void)
+{
+	for (int i = 0; i < MAX_ENEMIES; i++) {
+		Enemy *a = &enemies[i];
+		if (!a->used || !a->flying || vlen(a->vel) < 14.0f)
+			continue;
+		for (int j = 0; j < MAX_ENEMIES; j++) {
+			Enemy *b = &enemies[j];
+			if (j == i || !b->used || b->dead || b->flying)
+				continue;
+			V3 d = vsub(vadd(b->pos, v3(0, 0.9f, 0)), vadd(a->pos, v3(0, 0.9f, 0)));
+			if (vdot(d, d) > 1.6f * 1.6f)
+				continue;
+			V3 v = vadd(vmul(a->vel, 0.8f), v3(0, 6.0f, 0));
+			b->kicked = a->kicked;
+			if (!enemy_hit(j, 2.0f, v, 0))
+				enemy_fling(j, v);
+			a->vel = vmul(a->vel, 0.6f);
+			fx_burst(vadd(b->pos, v3(0, 1, 0)), 0xFFFFFFD9, 10, 9.0f, 0.12f, 0.3f);
+			fx_trick("strike!", 0xFFFFD84D);
+		}
+	}
+}
+
+static void fly_update(int idx, Enemy *e, float dt)
+{
+	e->fly_t += dt;
+	e->trail_t -= dt;
+	if (e->trail_t <= 0.0f) {
+		e->trail_t = 0.025f;
+		fx_burst(vadd(e->pos, v3(0, 0.9f, 0)), e->dead ? 0xFFD91A1A : 0xFFFFFFFF, 1, 0.5f, 0.13f, 0.35f);
+	}
+	V3 pre = e->vel;
+	e->vel.y -= E_GRAVITY * dt;
+	Contact ct;
+	move_cyl(&e->pos, &e->vel, E_RADIUS, E_HEIGHT, dt, 0, &ct);
+	e->rot = vmad(e->rot, e->spin, dt);
+	if (ct.hit_wall) {
+		float into = -vdot(pre, ct.wall_n);
+		if (into > 17.0f) {
+			fx_burst(vadd(e->pos, v3(0, 0.9f, 0)), 0xFFE61A1A, 24, 10.0f, 0.14f, 0.6f);
+			if (!e->dead) {
+				e->dead = 1;
+				horde_kill(vadd(e->pos, v3(0, 1.2f, 0)), 0, "splat");
+			}
+			sfx(SFX_KILL, 0.8f, 0.7f);
+			pop(e);
+			(void)idx;
+			return;
+		}
+	}
+	if (ct.on_floor && e->fly_t > 0.12f) {
+		if (e->dead) {
+			pop(e);
+			return;
+		}
+		if (pre.y < -9.0f) {
+			e->vel = v3(pre.x * 0.55f, -pre.y * 0.38f, pre.z * 0.55f);
+			e->spin = vmul(e->spin, 0.6f);
+		} else {
+			e->flying = 0;
+			e->kicked = 0;
+			e->rot = v3(0, 0, 0);
+			e->vel = v3(0, 0, 0);
+			e->down_t = 0.9f;
+			e->stun = 0.9f;
+			e->on_floor = 1;
+		}
+	} else if (e->dead && e->fly_t > 2.5f) {
+		pop(e);
+	}
+}
+
 void enemies_update(float dt)
 {
 	for (int i = 0; i < MAX_ENEMIES; i++) {
@@ -145,25 +273,25 @@ void enemies_update(float dt)
 		if (!e->used)
 			continue;
 		e->flash = maxf(e->flash - dt * 6.0f, 0.0f);
+		if (e->pos.y < -25.0f) {
+			if (!e->dead) {
+				e->dead = 1;
+				horde_kill(vadd(pl.pos, v3(0, 2.0f, 0)), 0, "fall");
+			}
+			e->used = 0;
+			continue;
+		}
+		if (e->flying) {
+			fly_update(i, e, dt);
+			continue;
+		}
 		if (e->dead) {
-			e->dead_t += dt;
-			e->vel.y -= E_GRAVITY * dt;
-			e->pos = vmad(e->pos, e->vel, dt);
-			e->rot = vmad(e->rot, e->spin, dt);
-			if (e->pos.y < 0.0f && fabsf(e->pos.x) < HALF && fabsf(e->pos.z) < HALF && e->vel.y < 0.0f) {
-				e->pos.y = 0.0f;
-				e->vel = v3(e->vel.x * 0.55f, -e->vel.y * 0.38f, e->vel.z * 0.55f);
-				e->spin = vmul(e->spin, 0.6f);
-			}
-			if (e->dead_t > 1.3f) {
-				fx_burst(vadd(e->pos, v3(0, 0.8f, 0)), rgbf(0.97f, 0.82f, 0.25f), 8, 7.0f, 0.18f, 0.7f);
-				fx_burst(vadd(e->pos, v3(0, 0.8f, 0)), rgbf(0.2f, 0.42f, 0.9f), 8, 7.0f, 0.18f, 0.7f);
-				e->used = 0;
-			}
+			pop(e);
 			continue;
 		}
 		e->punch_cd -= dt;
 		e->stun -= dt;
+		e->down_t -= dt;
 		V3 to = vsub(pl.pos, e->pos);
 		V3 dir = vnorm(hflat(to));
 		float dist = vlen(to);
@@ -178,7 +306,7 @@ void enemies_update(float dt)
 			float acc = e->on_floor ? 40.0f : 8.0f;
 			hv = vmove_toward(hv, vmul(dir, want), acc * dt);
 		}
-		if (!vzero(dir))
+		if (!vzero(dir) && e->down_t <= 0.0f)
 			e->yaw = lerp_angle(e->yaw, atan2f(-dir.x, -dir.z), damp(10.0f, dt));
 		e->vel.x = hv.x;
 		e->vel.z = hv.z;
@@ -189,15 +317,13 @@ void enemies_update(float dt)
 		Contact ct;
 		move_cyl(&e->pos, &e->vel, E_RADIUS, E_HEIGHT, dt, e->on_floor, &ct);
 		e->on_floor = ct.on_floor;
-		if (ct.hit_wall && e->on_floor && e->stun <= 0.0f && !pl.dead)
-			e->vel.y = 11.0f, e->on_floor = 0;
+		if (ct.hit_wall && e->on_floor && e->stun <= 0.0f && !pl.dead) {
+			e->vel.y = 11.0f;
+			e->on_floor = 0;
+		}
 		e->walk_t += dt * hlen(e->vel) * 0.55f;
 		e->punch = maxf(e->punch - dt * 4.0f, 0.0f);
-		if (e->pos.y < -40.0f) {
-			e->used = 0;
-			continue;
-		}
-		if (pl.dead)
+		if (pl.dead || e->down_t > 0.0f)
 			continue;
 		if (e->wind > 0.0f) {
 			e->wind -= dt;
@@ -215,6 +341,7 @@ void enemies_update(float dt)
 		}
 	}
 	separate();
+	ram();
 }
 
 int enemy_ray(V3 o, V3 d, float maxt, float *t_out, int *head)
@@ -225,8 +352,10 @@ int enemy_ray(V3 o, V3 d, float maxt, float *t_out, int *head)
 		Enemy *e = &enemies[i];
 		if (!e->used || e->dead)
 			continue;
-		V3 lo = v3(e->pos.x - E_RADIUS, e->pos.y, e->pos.z - E_RADIUS);
-		V3 hi = v3(e->pos.x + E_RADIUS, e->pos.y + E_HEIGHT, e->pos.z + E_RADIUS);
+		float hgt = e->flying || e->down_t > 0.0f ? 1.2f : E_HEIGHT;
+		float y0 = e->flying ? e->pos.y + 0.3f : e->pos.y;
+		V3 lo = v3(e->pos.x - E_RADIUS, y0, e->pos.z - E_RADIUS);
+		V3 hi = v3(e->pos.x + E_RADIUS, y0 + hgt, e->pos.z + E_RADIUS);
 		float tmin = 0.0f, tmax = bt;
 		float oo[3] = {o.x, o.y, o.z}, dd[3] = {d.x, d.y, d.z}, l[3] = {lo.x, lo.y, lo.z}, h[3] = {hi.x, hi.y, hi.z};
 		int ok = 1;
@@ -256,34 +385,33 @@ int enemy_ray(V3 o, V3 d, float maxt, float *t_out, int *head)
 	if (best >= 0) {
 		*t_out = bt;
 		V3 p = vmad(o, d, bt);
-		*head = p.y > enemies[best].pos.y + HEAD_Y;
+		*head = !enemies[best].flying && p.y > enemies[best].pos.y + HEAD_Y;
 	}
 	return best;
 }
 
 void enemies_draw(void)
 {
-	uint32_t skin = rgbf(0.97f, 0.82f, 0.25f), shirt = rgbf(0.2f, 0.42f, 0.9f), pants = rgbf(0.38f, 0.72f, 0.3f);
-	uint32_t eye = rgbf(1.0f, 0.15f, 0.1f);
 	for (int i = 0; i < MAX_ENEMIES; i++) {
 		Enemy *e = &enemies[i];
 		if (!e->used)
 			continue;
-		if (e->dead) {
+		if (e->flying) {
 			V3 c = vadd(e->pos, v3(0, 0.9f, 0));
 			M3 b = m3_mul(m3_mul(m3_yaw(e->yaw + e->rot.y), m3_pitch(e->rot.x)), m3_roll(e->rot.z));
-			M3 yb = b;
-			V3 root = vsub(c, m3_apply(yb, v3(0, 0.9f, 0)));
-			part(root, yb, m3_pitch(0.4f), v3(-0.5f * S, 2.0f * S, 0), v3(0, -S, 0), v3(S, 2 * S, S), 1.0f, pants, 0);
-			part(root, yb, m3_pitch(-0.4f), v3(0.5f * S, 2.0f * S, 0), v3(0, -S, 0), v3(S, 2 * S, S), 1.0f, pants, 0);
-			part(root, yb, m3_id(), v3(0, 3.0f * S, 0), v3(0, 0, 0), v3(2 * S, 2 * S, S), 1.0f, shirt, 0);
-			part(root, yb, m3_id(), v3(0, 4.6f * S, 0), v3(0, 0, 0), v3(1.2f * S, 1.2f * S, 1.2f * S), 1.0f, skin, 0);
-			part(root, yb, m3_roll(1.2f), v3(-1.5f * S, 3.75f * S, 0), v3(0, -0.75f * S, 0), v3(S, 2 * S, S), 1.0f, skin, 0);
-			part(root, yb, m3_roll(-1.2f), v3(1.5f * S, 3.75f * S, 0), v3(0, -0.75f * S, 0), v3(S, 2 * S, S), 1.0f, skin, 0);
+			V3 root = vsub(c, m3_apply(b, v3(0, 0.9f, 0)));
+			avatar_pose(root, b, 1.0f, SKIN, SHIRT, PANTS, EYE, 1, 0.0f, 0.0f, 0.6f, 0.0f, e->flash, 0.0f);
 			continue;
+		}
+		M3 bb = m3_yaw(e->yaw);
+		V3 root = e->pos;
+		if (e->down_t > 0.0f) {
+			bb = m3_mul(bb, m3_pitch(-1.45f));
+			root = vadd(e->pos, m3_apply(bb, v3(0, 0, 0.35f)));
+			root.y = e->pos.y + 0.2f;
 		}
 		float amt = clampf(hlen(e->vel) / E_SPEED, 0.0f, 1.0f);
 		float arms = e->wind > 0.0f ? 0.4f : 1.0f;
-		avatar_draw(e->pos, e->yaw, 1.0f, skin, shirt, pants, eye, e->walk_t, amt, arms, e->punch, e->flash, 0.0f);
+		avatar_pose(root, bb, 1.0f, SKIN, SHIRT, PANTS, EYE, 1, e->walk_t, amt, arms, e->punch, e->flash, 0.0f);
 	}
 }

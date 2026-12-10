@@ -29,8 +29,12 @@ typedef struct {
 	float stepped;
 } Contact;
 
+#define MAX_HOOKS 64
+
 extern Box boxes[MAX_BOXES];
 extern int nboxes;
+extern V3 hook_spots[MAX_HOOKS];
+extern int nhook_spots;
 
 void world_build(void);
 void world_draw(void);
@@ -71,6 +75,10 @@ typedef struct {
 	float face_yaw;
 	float anim_t;
 	float max_speed;
+	int hook_on;
+	V3 hook_point;
+	float hook_len;
+	float kick_t;
 } Player;
 
 extern Player pl;
@@ -83,6 +91,8 @@ float player_hspeed(void);
 V3 player_forward(void);
 void player_camera(Cam *c);
 void player_draw(void);
+void player_hook(V3 point);
+void player_unhook(void);
 
 typedef struct {
 	int used, dead;
@@ -91,12 +101,16 @@ typedef struct {
 	float punch_cd, wind, stun, flash, walk_t, dead_t, punch;
 	V3 spin, rot;
 	int on_floor;
+	int flying, kicked;
+	float fly_t, down_t, trail_t;
+	V3 fly_from;
 	char nick[16];
 } Enemy;
 
 extern Enemy enemies[MAX_ENEMIES];
 
 void avatar_draw(V3 pos, float yaw, float scale, uint32_t skin, uint32_t shirt, uint32_t pants, uint32_t eye, float walk, float amt, float arms, float punch, float flash, float lean);
+void avatar_pose(V3 root, M3 bb, float sc, uint32_t skin, uint32_t shirt, uint32_t pants, uint32_t eye, int angry, float walk, float amt, float arms, float punch, float flash, float kick);
 void enemies_reset(void);
 void enemies_update(float dt);
 void enemies_draw(void);
@@ -104,6 +118,8 @@ int enemy_spawn(V3 pos);
 int enemy_alive(void);
 int enemy_ray(V3 o, V3 d, float maxt, float *t, int *head);
 int enemy_hit(int i, float dmg, V3 push, int head);
+void enemy_fling(int i, V3 v);
+void enemy_yank(int i, V3 toward);
 
 typedef struct {
 	int wave, fighting, to_spawn;
@@ -118,11 +134,12 @@ typedef struct {
 extern Horde horde;
 void horde_reset(void);
 void horde_update(float dt);
-void horde_kill(V3 pos, int head);
+void horde_kill(V3 pos, int head, const char *how);
 
 void gun_reset(void);
 void gun_update(float dt);
 void gun_draw(void);
+void gun_draw_world(void);
 extern float gun_hit_t;
 extern int gun_hit_kill;
 
@@ -134,6 +151,16 @@ void fx_tracer(V3 a, V3 b, uint32_t col, float width);
 void fx_popup(V3 p, const char *text, uint32_t col);
 void fx_draw_popups(void);
 void fx_trick(const char *text, uint32_t col);
+void fx_dust(V3 p, float radius);
+void fx_speed(V3 pos, V3 vel, float dt);
+void fx_gib(V3 p, V3 push, uint32_t a, uint32_t b, uint32_t c);
+
+void juice_flash(uint32_t col, float a);
+void juice_aberr(float a);
+void juice_hitstop(float sec);
+void juice_slowmo(float sec);
+void juice_impact(float sec);
+extern int gun_can_hook;
 
 enum {
 	SFX_SHOT,

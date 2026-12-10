@@ -30,6 +30,35 @@ static int fps_frames;
 static float fps_show;
 static float frame_ms;
 
+static float j_aberr, j_flash_a, j_hitstop, j_slowmo, j_impact;
+static uint32_t j_flash_col = 0xFFFFFFFF;
+
+void juice_flash(uint32_t col, float a)
+{
+	j_flash_col = col;
+	j_flash_a = maxf(j_flash_a, a);
+}
+
+void juice_aberr(float a)
+{
+	j_aberr = maxf(j_aberr, a);
+}
+
+void juice_hitstop(float sec)
+{
+	j_hitstop = maxf(j_hitstop, sec);
+}
+
+void juice_slowmo(float sec)
+{
+	j_slowmo = maxf(j_slowmo, sec);
+}
+
+void juice_impact(float sec)
+{
+	j_impact = maxf(j_impact, sec);
+}
+
 static void set_banner(const char *s, uint32_t col, float t)
 {
 	snprintf(banner, sizeof banner, "%s", s);
@@ -45,9 +74,16 @@ void horde_reset(void)
 	enemies_reset();
 }
 
-void horde_kill(V3 pos, int head)
+void horde_kill(V3 pos, int head, const char *how)
 {
 	int pts = (int)(100.0f * horde.combo) + (head ? 50 : 0);
+	juice_hitstop(0.045f);
+	juice_aberr(0.45f);
+	juice_flash(0xFFFFFFFF, 0.07f);
+	if (how && how[0] == 'f')
+		fx_trick("noob down!", 0xFFFFD84D);
+	else if (how && how[0] == 's' && how[1] == 'p')
+		fx_trick("splat!", 0xFFFF6B61);
 	horde.score += pts;
 	horde.kills++;
 	horde.combo = minf(horde.combo + 0.25f, 8.0f);
@@ -99,6 +135,7 @@ void horde_update(float dt)
 			snprintf(buf, sizeof buf, "wave %d cleared", horde.wave);
 			set_banner(buf, GRN, 2.5f);
 			sfx(SFX_WAVE, 0.6f, 1.25f);
+			juice_slowmo(0.9f);
 		}
 	} else {
 		horde.break_t -= dt;
@@ -147,6 +184,18 @@ static void restart_run(void)
 
 void game_tick(float dt)
 {
+	float real = dt;
+	j_aberr = maxf(j_aberr - real * 2.5f, 0.0f);
+	j_flash_a = maxf(j_flash_a - real * 3.5f, 0.0f);
+	j_impact -= real;
+	if (j_hitstop > 0.0f) {
+		j_hitstop -= real;
+		return;
+	}
+	if (j_slowmo > 0.0f) {
+		j_slowmo -= real;
+		dt *= 0.35f;
+	}
 	if (pressed(BTN_OPTIONS))
 		paused = !paused;
 	if (paused) {
@@ -170,6 +219,7 @@ void game_tick(float dt)
 	horde_update(dt);
 	gun_update(dt);
 	fx_update(dt);
+	fx_speed(pl.pos, pl.vel, dt);
 	if (pl.dead) {
 		dead_t += dt;
 		if (dead_t < dt * 1.5f) {
@@ -225,6 +275,12 @@ static void crosshair(int cx, int cy)
 	ui_rect(cx, cy + 5, 1, 4, PAPER, 256);
 	ui_rect(cx - 8, cy, 4, 1, PAPER, 256);
 	ui_rect(cx + 5, cy, 4, 1, PAPER, 256);
+	if (gun_can_hook) {
+		for (int i = 0; i < 16; i++) {
+			float a = TAU_F * i / 16.0f;
+			ui_rect(cx + (int)(cosf(a) * 15.0f) - 1, cy + (int)(sinf(a) * 15.0f) - 1, 3, 3, 0xFF66F2FF, 200);
+		}
+	}
 	if (gun_hit_t < 0.15f) {
 		uint32_t c = gun_hit_kill ? RED : PAPER;
 		int a = (int)((1.0f - gun_hit_t / 0.15f) * 256.0f);
@@ -281,7 +337,7 @@ static void hud(int w, int h)
 		ui_text(fs, w - 28 - ui_text_w(fs, buf), 80, buf, PAPER, 180, INK, 2);
 	}
 
-	snprintf(buf, sizeof buf, "%.0f fps  %.1f ms  %dk tris", fps_show, frame_ms, r_tri_count() / 1000);
+	snprintf(buf, sizeof buf, "%.0f fps  %.1f ms  %.1fk tris  r%.1f o%.1f v%.1f p%.1f", fps_show, frame_ms, r_tri_count() / 1000.0f, r_phase_ms[0], r_phase_ms[1], r_phase_ms[2], r_phase_ms[3]);
 	ui_text(fs, 10, 8, buf, PAPER, 170, INK, 1);
 
 	if (banner_t > 0.0f) {
@@ -301,12 +357,12 @@ static void hud(int w, int h)
 		ui_text_c(fx, cx, 128, "paused", INK, 256, 0, 0);
 		static const char *lines[] = {
 			"left stick  -  run",
-			"right stick  -  look",
+			"right stick  -  look,  R3  -  kick",
 			"X  -  jump (x2 in air, walls)",
 			"O  -  slide / crouch",
 			"square  -  dash",
-			"R2  -  shoot",
-			"R1  -  shotgun (blasts you back)",
+			"R2  -  shoot,  R1  -  shotgun",
+			"L2 / L1  -  grappling hook (hold)",
 			"triangle  -  third person",
 			"touchpad  -  restart run",
 		};
@@ -317,7 +373,7 @@ static void hud(int w, int h)
 
 void game_stats(char *buf, int n)
 {
-	snprintf(buf, (size_t)n, "wave %d alive %d score %d tris %d render %.2f ms fps %.0f pos %.1f %.1f %.1f", horde.wave, enemy_alive(), horde.score, r_tri_count(), frame_ms, fps_show, pl.pos.x, pl.pos.y, pl.pos.z);
+	snprintf(buf, (size_t)n, "wave %d alive %d score %d tris %d render %.2f ms (r %.2f o %.2f v %.2f p %.2f) fps %.0f pos %.1f %.1f %.1f", horde.wave, enemy_alive(), horde.score, r_tri_count(), frame_ms, r_phase_ms[0], r_phase_ms[1], r_phase_ms[2], r_phase_ms[3], fps_show, pl.pos.x, pl.pos.y, pl.pos.z);
 }
 
 void game_render(uint32_t *fb, int pitch, int w, int h)
@@ -329,8 +385,20 @@ void game_render(uint32_t *fb, int pitch, int w, int h)
 	world_draw();
 	enemies_draw();
 	player_draw();
+	gun_draw_world();
 	fx_draw();
 	gun_draw();
+	Post pp;
+	float spd = vlen(pl.vel);
+	pp.blur = paused ? 0.0f : clampf((spd - 25.0f) / 70.0f, 0.0f, 1.0f);
+	pp.aberr = j_aberr;
+	pp.lines = paused ? 0.0f : clampf((player_hspeed() - 24.0f) / 45.0f, 0.0f, 1.0f);
+	pp.flash_a = j_flash_a;
+	pp.flash_col = j_flash_col;
+	pp.desat = pl.dead ? 0.75f : clampf((35.0f - pl.hp) / 35.0f, 0.0f, 1.0f) * 0.5f;
+	pp.impact = j_impact > 0.0f ? 1.0f : 0.0f;
+	pp.hurt = clampf(1.0f - pl.hurt_t / 0.5f, 0.0f, 1.0f) * 0.6f;
+	r_post(&pp);
 	r_end(fb, pitch);
 	ui_target(fb, pitch, w, h);
 	hud(w, h);

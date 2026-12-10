@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <math.h>
 #include <SDL2/SDL.h>
 #include "plat.h"
 
@@ -108,8 +109,28 @@ void plat_pad(Pad *p)
 		if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE)
 			running = 0;
 	}
-	if (headless)
+	if (headless) {
+		static long f;
+		f++;
+		if (!getenv("UMG_SMOKE_INPUT"))
+			return;
+		p->connected = 1;
+		p->ly = -1.0f;
+		p->lx = sinf(f * 0.01f);
+		p->rx = 0.35f;
+		p->ry = (f % 400) < 200 ? -0.2f : 0.2f;
+		uint32_t o = BTN_R2;
+		p->r2 = 1.0f;
+		if (f % 120 < 4) o |= BTN_CROSS;
+		if (f % 90 < 2) o |= BTN_R3;
+		if (f % 200 < 100) o |= BTN_L2;
+		if (f % 60 < 2) o |= BTN_R1;
+		if (f % 150 < 2) o |= BTN_SQUARE;
+		if (f % 300 < 40) o |= BTN_CIRCLE;
+		if (f % 500 == 0) o |= BTN_TRIANGLE;
+		p->buttons = o;
 		return;
+	}
 	p->connected = 1;
 	const Uint8 *k = SDL_GetKeyboardState(NULL);
 	p->lx = (k[SDL_SCANCODE_D] ? 1.0f : 0.0f) - (k[SDL_SCANCODE_A] ? 1.0f : 0.0f);

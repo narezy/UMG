@@ -42,9 +42,101 @@ static int pop_i;
 static Trick tricks[MAX_TRICK];
 static int trick_i;
 
+#define MAX_STREAK 96
+#define MAX_RING 6
+
+typedef struct {
+	V3 p, d;
+	float life;
+} Streak;
+
+typedef struct {
+	V3 p;
+	float t, radius;
+} Ring;
+
+typedef struct {
+	V3 p, v, rot, spin, size;
+	float life;
+	uint32_t col;
+} Gib;
+
+#define MAX_GIB 96
+
+static Streak streaks[MAX_STREAK];
+static int streak_i;
+static float streak_acc;
+static Ring rings[MAX_RING];
+static int ring_i;
+static Gib gibs[MAX_GIB];
+static int gib_i;
+
+void fx_dust(V3 p, float radius)
+{
+	Ring *r = &rings[ring_i];
+	ring_i = (ring_i + 1) % MAX_RING;
+	r->p = p;
+	r->t = 0.0f;
+	r->radius = radius;
+	int n = (int)(8 + radius * 4.0f);
+	for (int i = 0; i < n && npart < MAX_PART; i++) {
+		Part *q = &parts[npart++];
+		float a = randr(0, TAU_F);
+		q->p = vadd(p, v3(0, 0.2f, 0));
+		q->v = v3(cosf(a) * radius * randr(2, 4), randr(0.3f, 1.5f), sinf(a) * radius * randr(2, 4));
+		q->life = q->max = randr(0.4f, 0.6f);
+		q->size = 0.17f;
+		q->col = 0xFFCCCCD1;
+	}
+}
+
+void fx_speed(V3 pos, V3 vel, float dt)
+{
+	float spd = vlen(vel);
+	for (int i = 0; i < MAX_STREAK; i++)
+		streaks[i].life -= dt;
+	if (spd <= 30.0f) {
+		streak_acc = 0.0f;
+		return;
+	}
+	V3 dir = vmul(vel, 1.0f / spd);
+	M3 b = m3_look(dir);
+	streak_acc += dt * 200.0f;
+	while (streak_acc >= 1.0f) {
+		streak_acc -= 1.0f;
+		Streak *s = &streaks[streak_i];
+		streak_i = (streak_i + 1) % MAX_STREAK;
+		V3 off = m3_apply(b, v3(randr(-14, 14), randr(-9, 9), randr(-14, 14)));
+		s->p = vadd(vadd(vadd(pos, vmul(dir, 16.0f)), v3(0, 1, 0)), off);
+		s->d = dir;
+		s->life = 0.35f;
+	}
+}
+
+void fx_gib(V3 p, V3 push, uint32_t a, uint32_t b, uint32_t c)
+{
+	uint32_t cols[7] = {a, b, b, c, c, a, a};
+	V3 sizes[7] = {{0.43f, 0.43f, 0.43f}, {0.72f, 0.72f, 0.36f}, {0.36f, 0.36f, 0.36f}, {0.36f, 0.72f, 0.36f}, {0.36f, 0.72f, 0.36f}, {0.36f, 0.72f, 0.36f}, {0.36f, 0.72f, 0.36f}};
+	for (int i = 0; i < 7; i++) {
+		Gib *g = &gibs[gib_i];
+		gib_i = (gib_i + 1) % MAX_GIB;
+		g->p = vadd(p, v3(randr(-0.3f, 0.3f), randr(-0.5f, 0.6f), randr(-0.3f, 0.3f)));
+		g->v = vadd(vmul(push, 0.35f), v3(randn() * 4.0f, randr(4, 9), randn() * 4.0f));
+		g->rot = v3(randr(0, 6), randr(0, 6), randr(0, 6));
+		g->spin = v3(randn() * 8, randn() * 8, randn() * 8);
+		g->size = sizes[i];
+		g->life = randr(1.2f, 1.8f);
+		g->col = cols[i];
+	}
+	fx_burst(p, 0xFFE61A1A, 12, 9.0f, 0.1f, 0.5f);
+}
+
 void fx_reset(void)
 {
 	npart = 0;
+	memset(streaks, 0, sizeof streaks);
+	memset(rings, 0, sizeof rings);
+	memset(gibs, 0, sizeof gibs);
 	memset(tracers, 0, sizeof tracers);
 	memset(pops, 0, sizeof pops);
 	memset(tricks, 0, sizeof tricks);
@@ -113,6 +205,22 @@ void fx_update(float dt)
 	}
 	for (int i = 0; i < MAX_TRACER; i++)
 		tracers[i].life -= dt;
+	for (int i = 0; i < MAX_RING; i++)
+		rings[i].t += dt;
+	for (int i = 0; i < MAX_GIB; i++) {
+		Gib *g = &gibs[i];
+		if (g->life <= 0.0f)
+			continue;
+		g->life -= dt;
+		g->v.y -= 30.0f * dt;
+		g->p = vmad(g->p, g->v, dt);
+		g->rot = vmad(g->rot, g->spin, dt);
+		if (g->p.y < g->size.y * 0.5f && fabsf(g->p.x) < HALF && fabsf(g->p.z) < HALF && g->p.y > -1.0f) {
+			g->p.y = g->size.y * 0.5f;
+			g->v = v3(g->v.x * 0.6f, -g->v.y * 0.35f, g->v.z * 0.6f);
+			g->spin = vmul(g->spin, 0.6f);
+		}
+	}
 	for (int i = 0; i < MAX_POP; i++) {
 		pops[i].life -= dt;
 		pops[i].p.y += dt * 1.5f;
@@ -127,7 +235,37 @@ void fx_draw(void)
 	for (int i = 0; i < npart; i++) {
 		Part *q = &parts[i];
 		float s = q->size * clampf(q->life / q->max * 1.5f, 0.0f, 1.0f);
-		r_box(q->p, id, v3(s, s, s), q->col, 0);
+		r_box(q->p, id, v3(s * 0.5f, s * 0.5f, s * 0.5f), q->col, 0);
+	}
+	for (int i = 0; i < MAX_STREAK; i++) {
+		Streak *st = &streaks[i];
+		if (st->life <= 0.0f)
+			continue;
+		r_box(st->p, m3_look(st->d), v3(0.02f, 0.02f, 1.1f), 0xFFFFFFFF, R_GLOW | R_NOFOG);
+	}
+	for (int i = 0; i < MAX_RING; i++) {
+		Ring *r = &rings[i];
+		if (r->t > 0.42f)
+			continue;
+		float k = r->t < 0.3f ? 1.0f - powf(1.0f - r->t / 0.3f, 3.0f) : 1.0f;
+		float rad = 0.4f + (r->radius - 0.4f) * k + (r->t > 0.3f ? r->radius * 0.1f * (r->t - 0.3f) / 0.12f : 0.0f);
+		float hgt = r->t < 0.3f ? 0.15f : 0.15f * (1.0f - (r->t - 0.3f) / 0.12f);
+		for (int j = 0; j < 16; j++) {
+			float a = TAU_F * j / 16.0f;
+			V3 c = vadd(r->p, v3(sinf(a) * rad, 0.15f, cosf(a) * rad));
+			r_box(c, m3_yaw(a), v3(rad * 0.2f, hgt, 0.07f), 0xFFE6E6EB, R_GLOW);
+		}
+	}
+	for (int i = 0; i < MAX_GIB; i++) {
+		Gib *g = &gibs[i];
+		if (g->life <= 0.0f)
+			continue;
+		float s = clampf(g->life / 0.3f, 0.0f, 1.0f);
+		M3 b = m3_mul(m3_mul(m3_yaw(g->rot.y), m3_pitch(g->rot.x)), m3_roll(g->rot.z));
+		if (r_dist(g->p) < 25.0f)
+			r_mesh(r_rounded_box(g->size, 0.22f * 0.36f, 1), g->p, m3_scale(b, s), g->col, 0);
+		else
+			r_box(g->p, m3_scale(b, s), vmul(g->size, 0.5f), g->col, 0);
 	}
 	for (int i = 0; i < MAX_TRACER; i++) {
 		Tracer *t = &tracers[i];

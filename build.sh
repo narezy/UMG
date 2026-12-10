@@ -6,7 +6,7 @@ cd "$ROOT"
 TARGET="${1:-game}"
 TC="$ROOT/toolchain"
 TC_URL="https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz"
-VERSION="0.10"
+VERSION="0.11"
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 export OO_PS4_TOOLCHAIN="$TC"
 export DOTNET_ROLL_FORWARD=Major
@@ -103,6 +103,7 @@ case "$TARGET" in
 		for s in "${GAME_SRC[@]}" plat_sdl; do files+=("src/$s.c"); done
 		cc -O1 -g -std=gnu2x -fsanitize=address,undefined -fno-omit-frame-pointer -Ibuild/gen -Isrc "${files[@]}" -o build/pc/umg-asan $(pkg-config --cflags --libs sdl2) -lm -lpthread
 		UMG_HEADLESS=1 UMG_FRAMES="${UMG_FRAMES:-3000}" SDL_AUDIODRIVER=dummy ./build/pc/umg-asan
+		UMG_HEADLESS=1 UMG_SMOKE_INPUT=1 UMG_FRAMES="${UMG_FRAMES:-3000}" SDL_AUDIODRIVER=dummy ./build/pc/umg-asan
 		echo "smoke ok"
 		;;
 	clean) rm -rf build out ;;

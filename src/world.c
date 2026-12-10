@@ -3,6 +3,8 @@
 
 Box boxes[MAX_BOXES];
 int nboxes;
+V3 hook_spots[MAX_HOOKS];
+int nhook_spots;
 
 static const float WHITE[3] = {1.0f, 1.0f, 1.0f};
 static const float STONE[3] = {0.74f, 0.76f, 0.79f};
@@ -61,6 +63,8 @@ static void anchor(V3 p, V3 size, uint32_t col, float yaw)
 {
 	Box *b = box(p, size, col, yaw);
 	b->flags = R_TEX;
+	if (nhook_spots < MAX_HOOKS)
+		hook_spots[nhook_spots++] = p;
 }
 
 static V3 fo, ff, fr;
@@ -170,6 +174,7 @@ static void sp_boom(void)
 void world_build(void)
 {
 	nboxes = 0;
+	nhook_spots = 0;
 	box(v3(0, -1.0f, 0), v3(HALF * 2, 2.0f, HALF * 2), C(BASE), 0);
 	for (int s = -1; s <= 1; s += 2) {
 		box(v3(0, 0.12f, s * (HALF - 0.6f)), v3(HALF * 2, 0.24f, 1.2f), C(YELLOW), 0);

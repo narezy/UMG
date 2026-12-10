@@ -95,6 +95,8 @@ static V3 flat_forward(void)
 	return v3(-sinf(pl.yaw), 0, -cosf(pl.yaw));
 }
 
+void end_wallrun_ext(void);
+
 V3 player_forward(void)
 {
 	float cp = cosf(pl.pitch);
@@ -121,6 +123,7 @@ void player_reset(V3 pos, float yaw)
 	pl.eye_target = EYE_STAND;
 	pl.fov = BASE_FOV;
 	pl.last_pad = -1;
+	pl.kick_t = 9.0f;
 }
 
 void player_hurt(float amount, V3 push)
@@ -134,14 +137,82 @@ void player_hurt(float amount, V3 push)
 	pl.roll_kick += randr(-1.0f, 1.0f) * 6.0f * PI_F / 180.0f;
 	sfx(SFX_HURT, 0.8f, 1.0f);
 	plat_rumble(0.8f, 0.4f);
+	juice_aberr(0.7f);
+	juice_flash(0xFFFF1A0D, 0.22f);
 	if (pl.hp <= 0.0f) {
 		pl.hp = 0.0f;
 		pl.dead = 1;
 		pl.input_on = 0;
 		pl.sliding = 0;
 		pl.wallrunning = 0;
+		pl.hook_on = 0;
 		sfx(SFX_DEATH, 0.9f, 1.0f);
+		juice_impact(0.11f);
+		juice_flash(0xFFFF1A0D, 0.5f);
+		juice_slowmo(1.2f);
 	}
+}
+
+void player_hook(V3 point)
+{
+	pl.hook_on = 1;
+	pl.hook_point = point;
+	pl.hook_len = vlen(vsub(vadd(pl.pos, v3(0, 1, 0)), point));
+	pl.air_jumps = MAX_AIR_JUMPS;
+	if (pl.wallrunning)
+		end_wallrun_ext();
+	pl.dash_t = 0.0f;
+	pl.sliding = 0;
+	if (pl.on_floor)
+		pl.impulse.y += 6.0f;
+	if (pl.pos.y < -0.5f || fabsf(pl.pos.x) > HALF || fabsf(pl.pos.z) > HALF) {
+		V3 to = vnorm(hflat(vsub(point, pl.pos)));
+		pl.impulse = vadd(pl.impulse, vadd(v3(0, 30.0f, 0), vmul(to, 10.0f)));
+	}
+	pl.fov_kick = maxf(pl.fov_kick, 6.0f);
+	fx_burst(point, 0xFF66F2FF, 12, 7.0f, 0.1f, 0.3f);
+	sfx(SFX_WALL, 0.6f, 1.6f);
+}
+
+void player_unhook(void)
+{
+	pl.hook_on = 0;
+}
+
+static V3 hook_pull(V3 hv, float dt)
+{
+	V3 v = v3(hv.x, pl.vel.y, hv.z);
+	if (pl.dead) {
+		player_unhook();
+		return hv;
+	}
+	V3 anchor = vadd(pl.pos, v3(0, 1, 0));
+	const float max_v = 36.0f, pull = 46.0f, reel = 11.0f;
+	V3 r = vsub(anchor, pl.hook_point);
+	float d = vlen(r);
+	if (d > 0.01f) {
+		V3 n = vmul(r, 1.0f / d);
+		if (d > 4.5f) {
+			float toward = -vdot(v, n);
+			if (toward < max_v)
+				v = vsub(v, vmul(n, minf(pull * dt, max_v - toward)));
+			pl.hook_len = maxf(minf(pl.hook_len, d) - reel * dt, 3.5f);
+		} else {
+			pl.hook_len = maxf(minf(pl.hook_len, d), 3.0f);
+			v = vmul(v, expf(-4.5f * dt));
+		}
+		if (d >= pl.hook_len) {
+			float out = vdot(v, n);
+			if (out > 0.0f)
+				v = vsub(v, vmul(n, out));
+			v = vsub(v, vmul(n, minf((d - pl.hook_len) * 10.0f, 6.0f) * dt));
+		}
+	}
+	float spd = vlen(v);
+	if (spd > max_v * 1.2f)
+		v = vmul(v, max_v * 1.2f / spd);
+	pl.vel.y = v.y;
+	return v3(v.x, 0.0f, v.z);
 }
 
 static float plane_vy(V3 hv)
@@ -229,6 +300,11 @@ static void end_wallrun(void)
 {
 	pl.wallrunning = 0;
 	pl.last_wall_n = pl.wall_n;
+}
+
+void end_wallrun_ext(void)
+{
+	end_wallrun();
 }
 
 static int ray_wall(V3 dir, float length, const float *heights, int nh, V3 *n_out, V3 *p_out)
@@ -417,6 +493,8 @@ static V3 wallrun_jump(V3 hv, V3 wish)
 static void land(V3 pre)
 {
 	float impact = -pre.y;
+	if (impact > 22.0f)
+		fx_dust(pl.pos, 2.0f + impact * 0.05f);
 	pl.land_dip = clampf(impact * 0.01f, 0.0f, 0.35f);
 	pl.shake = maxf(pl.shake, clampf((impact - 18.0f) * 0.01f, 0.0f, 0.2f));
 	if (impact > 4.0f)
@@ -455,6 +533,8 @@ static int pad_bounce(V3 pre, const Box *b, int idx)
 	}
 	pl.air_jumps = MAX_AIR_JUMPS;
 	pl.stamina = minf(STAMINA_MAX, pl.stamina + 0.5f);
+	fx_burst(vadd(pl.pos, v3(0, 0.3f, 0)), b->col, 22, 12.0f, 0.14f, 0.45f);
+	juice_aberr(0.4f);
 	sfx(SFX_PAD, 0.7f, b->pad == PAD_BOOST ? 1.4f : 1.0f);
 	return b->pad != PAD_BOOST;
 }
@@ -484,6 +564,8 @@ void player_physics(float dt)
 	int cp = pl.input_on && pressed(BTN_CIRCLE);
 	int ch = pl.input_on && held(BTN_CIRCLE);
 	int jumped_now = 0;
+	if (jp && pl.hook_on)
+		player_unhook();
 
 	pl.jump_buf = jp ? JUMP_BUFFER : pl.jump_buf - dt;
 	pl.hurt_t += dt;
@@ -526,7 +608,10 @@ void player_physics(float dt)
 		if (pl.wallrunning)
 			end_wallrun();
 		pl.fov_kick = maxf(pl.fov_kick, 12.0f);
+		player_unhook();
 		sfx(SFX_DASH, 0.7f, 1.0f);
+		juice_aberr(0.5f);
+		fx_burst(vadd(pl.pos, v3(0, 1, 0)), 0xFFCCF2FF, 16, 8.0f, 0.1f, 0.3f);
 	}
 
 	if (!on_floor && !pl.wallrunning && pl.dash_t <= 0.0f && pl.air_t > WALLRUN_AIRTIME)
@@ -586,6 +671,8 @@ void player_physics(float dt)
 		pl.vel.y = 0.0f;
 		if (pl.dash_t <= 0.0f)
 			hv = vmul(pl.dash_dir, maxf(pl.dash_entry, DASH_EXIT));
+	} else if (pl.hook_on) {
+		hv = air_move(hv, wish, dt);
 	} else if (pl.wallrunning) {
 		hv = wallrun_move(hv, wish, dt);
 	} else if (on_floor) {
@@ -595,8 +682,10 @@ void player_physics(float dt)
 		hv = air_move(hv, wish, dt);
 	}
 
-	if (pl.dash_t <= 0.0f && !pl.wallrunning && !on_floor)
+	if (pl.dash_t <= 0.0f && (pl.hook_on || (!pl.wallrunning && !on_floor)))
 		pl.vel.y -= GRAVITY * dt;
+	if (pl.hook_on && pl.dash_t <= 0.0f)
+		hv = hook_pull(hv, dt);
 
 	float spd = hlen(hv);
 	if (spd > MAX_SPEED)
@@ -628,6 +717,7 @@ void player_physics(float dt)
 void player_frame(float dt)
 {
 	pl.step_smooth = lerpf(pl.step_smooth, 0.0f, damp(8.5f, dt));
+	pl.kick_t += dt;
 	if (pl.input_on) {
 		float lx = in.rx, ly = in.ry;
 		float m = sqrtf(lx * lx + ly * ly);
@@ -721,7 +811,9 @@ void player_draw(void)
 	float amt = clampf(player_hspeed() / RUN_SPEED, 0.0f, 1.0f);
 	if (!pl.on_floor || pl.sliding)
 		amt *= 0.3f;
-	avatar_draw(vadd(pl.pos, v3(0, pl.step_smooth, 0)), pl.yaw + pl.face_yaw, pl.height < STAND_H ? 0.75f : 1.0f,
-		rgbf(1.0f, 0.86f, 0.72f), rgbf(0.95f, 0.45f, 0.45f), rgbf(0.2f, 0.22f, 0.3f), rgbf(0.1f, 0.1f, 0.12f),
-		pl.anim_t, amt, 0.0f, 0.0f, 0.0f, pl.sliding ? -0.9f : 0.0f);
+	M3 bb = m3_mul(m3_yaw(pl.yaw + pl.face_yaw), m3_pitch(pl.sliding ? -0.9f : 0.0f));
+	float sc = pl.height < STAND_H ? 0.75f : 1.0f;
+	uint32_t black = 0xFF090809;
+	float kick = clampf(1.0f - pl.kick_t / 0.3f, 0.0f, 1.0f);
+	avatar_pose(vadd(pl.pos, v3(0, pl.step_smooth, 0)), bb, sc, black, black, black, 0xFFE6E0CC, 0, pl.anim_t, amt, pl.hook_on ? 0.6f : 0.0f, 0.0f, 0.0f, kick);
 }

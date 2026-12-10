@@ -23,6 +23,7 @@ static int pad_h = -1;
 static double pad_retry;
 static FILE *log_f;
 static AudioFn audio_fn;
+static int audio_len = 256;
 static uint64_t t0;
 
 void plat_log(const char *fmt, ...)
@@ -113,21 +114,45 @@ static void pad_open(void)
 		plat_log("pad opened %d for user %d", pad_h, user_id);
 }
 
+static int audio_open(void)
+{
+	int users[3] = {0xFF, user_id, 0};
+	int lens[2] = {256, 1024};
+	for (int u = 0; u < 3; u++) {
+		if (users[u] < 0)
+			continue;
+		for (int l = 0; l < 2; l++) {
+			int h = sceAudioOutOpen(users[u], ORBIS_AUDIO_OUT_PORT_TYPE_MAIN, 0, lens[l], 48000, ORBIS_AUDIO_OUT_PARAM_FORMAT_S16_STEREO);
+			plat_log("sceAudioOutOpen user 0x%X len %d -> 0x%08X", users[u], lens[l], h);
+			if (h >= 0) {
+				audio_len = lens[l];
+				return h;
+			}
+		}
+	}
+	return -1;
+}
+
 static void *audio_thread(void *arg)
 {
 	(void)arg;
-	int h = sceAudioOutOpen(user_id < 0 ? 0xFF : user_id, ORBIS_AUDIO_OUT_PORT_TYPE_MAIN, 0, 256, 48000, ORBIS_AUDIO_OUT_PARAM_FORMAT_S16_STEREO);
-	if (h < 0) {
-		plat_log("sceAudioOutOpen failed 0x%08X", h);
+	int rc = sceAudioOutInit();
+	plat_log("sceAudioOutInit -> 0x%08X", rc);
+	int h = audio_open();
+	if (h < 0)
 		return NULL;
-	}
 	int32_t vol[2] = {32768, 32768};
-	sceAudioOutSetVolume(h, 0x3, vol);
-	static int16_t buf[2][256 * 2];
+	rc = sceAudioOutSetVolume(h, 0x3, vol);
+	plat_log("audio port %d len %d volume 0x%08X", h, audio_len, rc);
+	static int16_t buf[2][1024 * 2];
 	int i = 0;
+	long n = 0;
 	for (;;) {
-		audio_fn(buf[i], 256);
-		sceAudioOutOutput(h, buf[i]);
+		audio_fn(buf[i], audio_len);
+		rc = sceAudioOutOutput(h, buf[i]);
+		if (rc < 0 && n < 4)
+			plat_log("sceAudioOutOutput -> 0x%08X", rc);
+		n++;
 		i ^= 1;
 	}
 	return NULL;
@@ -136,11 +161,6 @@ static void *audio_thread(void *arg)
 void plat_audio(AudioFn fn)
 {
 	audio_fn = fn;
-	int rc = sceAudioOutInit();
-	if (rc < 0 && rc != (int)0x8026000E) {
-		plat_log("sceAudioOutInit failed 0x%08X", rc);
-		return;
-	}
 	pthread_t t;
 	pthread_create(&t, NULL, audio_thread, NULL);
 }
