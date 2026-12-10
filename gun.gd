@@ -76,6 +76,7 @@ var held_prev_grav := 1.0
 var touch_mode := false
 var aim_node: Node3D
 var vm_base := VM_POS
+var wall_k := 0.0
 var hook_node: Node3D
 var vr_hand_r: Node3D
 var cd := 0.0
@@ -401,15 +402,36 @@ func _process(delta: float) -> void:
 			var ip := _inspect_pose(inspect_t, tool == "grav")
 			dp += ip[0] as Vector3
 			dr += ip[1] as Vector3
-		active_vm.position = vm_base + sway + dp + Vector3(0.0, recoil * 0.015, recoil * 0.07)
-		active_vm.rotation = dr + Vector3(recoil * 0.22, 0.0, 0.0)
-		_pose_hands(dp)
+		var wk := _wall(delta)
+		var wp := Vector3(-0.05 * wk, 0.02 * wk, 0.34 * wk)
+		active_vm.position = vm_base + sway + dp + wp + Vector3(0.0, recoil * 0.015, recoil * 0.07)
+		active_vm.rotation = dr + Vector3(0.55 * wk, 0.2 * wk, 0.0) + Vector3(recoil * 0.22, 0.0, 0.0)
+		_pose_hands(dp + wp * 0.8)
 	if bool(skin.get("rainbow", false)) and vm and vm.has_meta("acc"):
 		var rc := Color.from_hsv(fmod(Time.get_ticks_msec() * 0.0005, 1.0), 0.75, 1.0)
 		for m: MeshInstance3D in vm.get_meta("acc"):
 			Look.param(m, "tint", rc)
 	_sync_vis()
 	player.avatar.aim = move_toward(player.avatar.aim, 1.0 if (aim_t < 1.2 or held != null) else 0.0, delta * 6.0)
+
+
+func _wall(delta: float) -> float:
+	var k := 0.0
+	if not player.third_person():
+		var cam: Camera3D = player.cam
+		var o := cam.global_position
+		var space := player.get_world_3d().direct_space_state
+		var reach := 0.95
+		var best := reach
+		for d: Vector3 in [Vector3(0, 0, -1), Vector3(0.24, -0.21, -0.42).normalized(), Vector3(-0.28, -0.24, -0.44).normalized()]:
+			var dir := cam.global_basis * d
+			var q := PhysicsRayQueryParameters3D.create(o, o + dir * reach, 1 | 2 | 16, [player.get_rid()])
+			var r := space.intersect_ray(q)
+			if not r.is_empty():
+				best = minf(best, o.distance_to(r.position))
+		k = clampf((reach - best) / 0.75, 0.0, 1.0)
+	wall_k = lerpf(wall_k, k, 1.0 - exp(-18.0 * delta))
+	return wall_k
 
 
 func _inspect_pose(t: float, is_grav: bool) -> Array:
