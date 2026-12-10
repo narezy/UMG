@@ -21,7 +21,7 @@ vec3 nrm(vec2 uv) {
 }
 
 void fragment() {
-	vec2 px = max(1.0, VIEWPORT_SIZE.y / 360.0) / VIEWPORT_SIZE;
+	vec2 px = max(1.0, VIEWPORT_SIZE.y / 900.0) / VIEWPORT_SIZE;
 	float d = lin(SCREEN_UV, INV_PROJECTION_MATRIX);
 	float dl = lin(SCREEN_UV - vec2(px.x, 0.0), INV_PROJECTION_MATRIX);
 	float dr = lin(SCREEN_UV + vec2(px.x, 0.0), INV_PROJECTION_MATRIX);
@@ -34,7 +34,7 @@ void fragment() {
 	nd = max(nd, 1.0 - dot(n, nrm(SCREEN_UV + vec2(px.x, 0.0))));
 	nd = max(nd, 1.0 - dot(n, nrm(SCREEN_UV + vec2(0.0, px.y))));
 	float edge_n = smoothstep(0.35, 0.6, nd);
-	float fade = 1.0 - smoothstep(180.0, 520.0, d);
+	float fade = 1.0 - smoothstep(35.0, 110.0, d);
 	float e = max(edge_d, edge_n) * fade;
 	if (d > 2000.0 || ps1_sil > 0.5) {
 		e = 0.0;

@@ -575,22 +575,12 @@ func _draw_floats(cam: Camera3D, k: Vector2, font: Font) -> void:
 		var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz)
 		var pos := sp - Vector2(ts.x * 0.5, 0.0)
 		var c: Color = f.color
-		if f.get("sticker", false):
-			var pop := 1.0 + maxf(0.0, 0.12 - t) * 6.0
-			bubbles.draw_set_transform(sp, float(f.rot), Vector2.ONE * pop)
-			bubbles.modulate.a = 1.0
-			UI.burst(bubbles, Vector2.ZERO, ts.x * 0.62 + 18.0, 12, Color(c.r, c.g, c.b, a), float(f.seed))
-			var tp := Vector2(-ts.x * 0.5, sz * 0.35)
-			bubbles.draw_string_outline(font, tp, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 8, Color(UI.PAPER.r, UI.PAPER.g, UI.PAPER.b, a))
-			bubbles.draw_string(font, tp, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(UI.INK.r, UI.INK.g, UI.INK.b, a))
-			bubbles.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			continue
 		bubbles.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 9, Color(UI.INK.r, UI.INK.g, UI.INK.b, a))
 		bubbles.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(c.r, c.g, c.b, a))
 
 
-func add_float(pos: Vector3, text: String, c: Color, size: int, sticker := false) -> void:
-	floats.append({"pos": pos, "text": text, "color": c, "size": size, "t": 0.0, "sticker": sticker, "rot": randf_range(-0.28, 0.28), "seed": randf() * TAU})
+func add_float(pos: Vector3, text: String, c: Color, size: int) -> void:
+	floats.append({"pos": pos, "text": text, "color": c, "size": size, "t": 0.0})
 	if floats.size() > 24:
 		floats.pop_front()
 

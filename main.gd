@@ -273,7 +273,7 @@ func _ready() -> void:
 		hud.rank_pop(n)
 		if n >= 6:
 			ach.unlock("untitled"))
-	horde.sticker.connect(func(p: Vector3, t: String, c: Color) -> void: hud.add_float(p, t, c, 30, true))
+	horde.sticker.connect(fx.sticker)
 	horde.float_text.connect(func(p: Vector3, t: String, c: Color, sz: int) -> void: hud.add_float(p, t, c, sz))
 	player.trick.connect(func(t: String, _g: float) -> void:
 		horde.bump(0.12)

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SHADER := preload("res://ps1.gdshader")
+const GLOW := preload("res://fxglow.gdshader")
 
 static var tex: ImageTexture
 static var world_mat: ShaderMaterial
@@ -72,6 +73,19 @@ static func paint(mi: GeometryInstance3D, c: Color, glow := 0.0) -> void:
 		mat.set_meta("shared", true)
 		_cache[key] = mat
 	mi.material_override = mat
+
+
+static func glow(c: Color, g := 0.0) -> ShaderMaterial:
+	var key := "glow|%d|%d" % [c.to_rgba32(), roundi(g * 100.0)]
+	var mat: ShaderMaterial = _cache.get(key)
+	if mat == null:
+		mat = ShaderMaterial.new()
+		mat.shader = GLOW
+		mat.set_shader_parameter("tint", c)
+		mat.set_shader_parameter("glow", g)
+		mat.set_meta("shared", true)
+		_cache[key] = mat
+	return mat
 
 
 static func param(mi: GeometryInstance3D, key: String, val: Variant) -> void:

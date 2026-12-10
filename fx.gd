@@ -15,6 +15,8 @@ func _ready() -> void:
 	spark_mat = StandardMaterial3D.new()
 	spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	spark_mat.vertex_color_use_as_albedo = true
+	spark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	spark_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var n := 32
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	for y in n:
@@ -42,11 +44,10 @@ func blob(parent: Node3D, size: float) -> Decal:
 func _glow_mesh(mesh: Mesh, c: Color, glow: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = Look.flat()
+	mi.material_override = Look.glow(c, glow)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.layers = 2
 	add_child(mi)
-	Look.paint(mi, c, glow)
 	return mi
 
 
@@ -81,19 +82,17 @@ func dart(a: Vector3, b: Vector3, c: Color) -> void:
 	body.size = Vector3(0.08, 0.08, 0.36)
 	var mb := MeshInstance3D.new()
 	mb.mesh = body
-	mb.material_override = Look.flat()
+	mb.material_override = Look.glow(c, 0.8)
 	mb.layers = 2
 	root.add_child(mb)
-	Look.paint(mb, c, 0.8)
 	var tip := BoxMesh.new()
 	tip.size = Vector3(0.095, 0.095, 0.1)
 	var mt := MeshInstance3D.new()
 	mt.mesh = tip
 	mt.position = Vector3(0, 0, -0.21)
-	mt.material_override = Look.flat()
+	mt.material_override = Look.glow(Color(0.18, 0.55, 1.0), 1.2)
 	mt.layers = 2
 	root.add_child(mt)
-	Look.paint(mt, Color(0.18, 0.55, 1.0), 1.2)
 	root.global_transform = Transform3D(_look_basis(d), a)
 	var dur := clampf(dist / 130.0, 0.04, 0.22)
 	var tw := root.create_tween()
@@ -230,11 +229,10 @@ func rope() -> Node3D:
 	for i in 8:
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
-		mi.material_override = Look.flat()
+		mi.material_override = Look.glow(Color(0.82, 0.8, 0.74) if i % 2 == 0 else Color(0.66, 0.64, 0.58), 0.0)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.layers = 2
 		root.add_child(mi)
-		Look.paint(mi, Color(0.82, 0.8, 0.74) if i % 2 == 0 else Color(0.66, 0.64, 0.58), 0.0)
 		segs.append(mi)
 	root.set_meta("segs", segs)
 	return root
@@ -426,10 +424,9 @@ func lightning(pos: Vector3, c: Color) -> void:
 		m.size = Vector3(0.35, 0.35, d.length() + 0.3)
 		var mi := MeshInstance3D.new()
 		mi.mesh = m
-		mi.material_override = Look.flat()
+		mi.material_override = Look.glow(c.lightened(0.5), 6.0)
 		mi.layers = 2
 		root.add_child(mi)
-		Look.paint(mi, c.lightened(0.5), 6.0)
 		mi.global_transform = Transform3D(_look_basis(d), (p + prev) * 0.5)
 		prev = p
 	var l := OmniLight3D.new()
@@ -468,3 +465,94 @@ func update_speed(vel: Vector3) -> void:
 	if spd > 1.0:
 		var dir := vel / spd
 		streaks.global_transform = Transform3D(_look_basis(dir), (streaks.get_parent() as Node3D).global_position + dir * 16.0 + Vector3.UP)
+
+
+var star_mesh: ArrayMesh
+var stickers: Array[Node3D] = []
+var sticker_font: Font
+
+
+func _star() -> ArrayMesh:
+	if star_mesh:
+		return star_mesh
+	var verts := PackedVector3Array()
+	var n := 24
+	for i in n:
+		var a0 := TAU * i / n
+		var a1 := TAU * (i + 1) / n
+		var r0 := 1.0 if i % 2 == 0 else 0.64
+		var r1 := 1.0 if (i + 1) % 2 == 0 else 0.64
+		verts.append(Vector3.ZERO)
+		verts.append(Vector3(cos(a1) * r1, sin(a1) * r1, 0.0))
+		verts.append(Vector3(cos(a0) * r0, sin(a0) * r0, 0.0))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	star_mesh = ArrayMesh.new()
+	star_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return star_mesh
+
+
+func _star_mat(c: Color, prio: int) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = c
+	m.render_priority = prio
+	return m
+
+
+func sticker(pos: Vector3, text: String, c: Color) -> void:
+	while stickers.size() >= 4:
+		var old: Node3D = stickers.pop_front()
+		if is_instance_valid(old):
+			old.queue_free()
+	if sticker_font == null:
+		sticker_font = load("res://fonts/ComicNeue-Bold.ttf")
+	var root := Node3D.new()
+	add_child(root)
+	root.global_position = pos
+	var r := 0.22 * text.length() + 0.35
+	var ink := MeshInstance3D.new()
+	ink.mesh = _star()
+	ink.scale = Vector3.ONE * (r + 0.09)
+	var ink_mat := _star_mat(Color(0.09, 0.08, 0.13), 1)
+	ink.material_override = ink_mat
+	ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ink)
+	var fill := MeshInstance3D.new()
+	fill.mesh = _star()
+	fill.scale = Vector3.ONE * r
+	var fill_mat := _star_mat(c, 2)
+	fill.material_override = fill_mat
+	fill.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(fill)
+	var l := Label3D.new()
+	l.text = text
+	l.font = sticker_font
+	l.font_size = 72
+	l.pixel_size = 0.006
+	l.outline_size = 14
+	l.modulate = Color(0.09, 0.08, 0.13)
+	l.outline_modulate = Color(1.0, 0.96, 0.87)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.render_priority = 3
+	l.outline_render_priority = 2
+	l.double_sided = true
+	root.add_child(l)
+	stickers.append(root)
+	root.scale = Vector3.ONE * 0.4
+	var tw := root.create_tween()
+	tw.tween_property(root, "scale", Vector3.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.32)
+	tw.tween_method(func(a: float) -> void:
+		ink_mat.albedo_color.a = a
+		fill_mat.albedo_color.a = a
+		l.modulate.a = a
+		l.outline_modulate.a = a
+		root.scale = Vector3.ONE * (0.75 + 0.25 * a), 1.0, 0.0, 0.25)
+	tw.tween_callback(func() -> void:
+		stickers.erase(root)
+		root.queue_free())

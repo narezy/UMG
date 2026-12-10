@@ -364,7 +364,8 @@ func home_run(e: Enemy, dist: float) -> void:
 
 func explode(pos: Vector3, radius: float, power: float, pdmg := 0.0) -> int:
 	radius *= boom_mul
-	sticker.emit(pos + Vector3.UP * 2.0, ["KA-BOOM!", "KABLAM!", "BOOM!"].pick_random(), Color(1.0, 0.6, 0.22))
+	if radius >= 6.0:
+		sticker.emit(pos + Vector3.UP * 0.8, ["KA-BOOM!", "KABLAM!", "BOOM!"].pick_random(), Color(1.0, 0.6, 0.22))
 	var kills := 0
 	fx.explosion(pos, radius)
 	boomed.emit()
@@ -478,11 +479,12 @@ func on_kill(e: Enemy, push: Vector3, headshot: bool, how: String) -> void:
 		streak.emit(streak_n)
 	if how != "boom" and how != "fuse":
 		var word: String = {"kick": "BONK!", "ram": "WHAM!", "splat": "SPLAT!", "slam": "THUD!", "parry": "PARRY!", "bowled": "STRIKE!",
-			"crushed": "CRUNCH!", "lava": "SIZZLE!", "ricochet": "PING!", "grav": "YEET!"}.get(how, ["POW!", "BAM!", "ZAP!", "OOF!"].pick_random())
+			"crushed": "CRUNCH!", "lava": "SIZZLE!", "ricochet": "PING!", "grav": "YEET!"}.get(how, "")
 		if headshot:
 			word = "HEADSHOT!"
 		var wc: Color = [Color(1.0, 0.82, 0.2), Color(1.0, 0.5, 0.78), Color(0.55, 0.82, 1.0), Color(0.42, 0.86, 0.45)].pick_random()
-		sticker.emit(e.global_position + Vector3.UP * (2.2 * float(e.info.scale) + 0.6), word, wc)
+		if word != "":
+			sticker.emit(e.global_position + Vector3.UP * 1.0 * float(e.info.scale), word, wc)
 	player.stamina = minf(player.STAMINA_MAX, player.stamina + 0.34)
 	if coins:
 		var n := 1 + (1 if e.kind == "big" else 0) + (1 if how == "parry" or how == "ricochet" else 0) + (12 if e.kind == "boss" else 0)
