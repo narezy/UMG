@@ -300,7 +300,7 @@ func _bowl() -> void:
 					achieve.emit("strike3")
 				style.emit("strike!", 150)
 				bump(0.3)
-				float_text.emit(e.global_position + Vector3.UP * 2.0, "STRIKE!", Color(1.0, 0.6, 1.0), 32)
+				sticker.emit(e.global_position + Vector3.UP * float(e.info.scale), "STRIKE!", Color(1.0, 0.58, 0.8))
 
 
 func _crush() -> void:
@@ -359,7 +359,7 @@ func home_run(e: Enemy, dist: float) -> void:
 		score += pts
 		style.emit("home run! %dm" % roundi(dist), pts)
 		bump(0.5)
-		float_text.emit(e.global_position + Vector3.UP * 2.0, "HOME RUN", Color(0.5, 0.9, 1.0), 34)
+		sticker.emit(e.global_position + Vector3.UP * float(e.info.scale), "HOME RUN!", Color(0.6, 0.84, 1.0))
 
 
 func explode(pos: Vector3, radius: float, power: float, pdmg := 0.0) -> int:
@@ -476,8 +476,8 @@ func on_kill(e: Enemy, push: Vector3, headshot: bool, how: String) -> void:
 	if streak_n >= 2:
 		streak.emit(streak_n)
 	if how != "boom" and how != "fuse":
-		var word: String = {"kick": "BONK!", "ram": "WHAM!", "splat": "SPLAT!", "slam": "THUD!", "parry": "PARRY!", "bowled": "STRIKE!",
-			"crushed": "CRUNCH!", "lava": "SIZZLE!", "ricochet": "PING!", "grav": "YEET!"}.get(how, "")
+		var word: String = {"kick": "BONK!", "ram": "WHAM!", "splat": "SPLAT!", "slam": "THUD!", "bowled": "",
+			"crushed": "CRUNCH!", "lava": "SIZZLE!", "grav": "YEET!"}.get(how, "")
 		if headshot:
 			word = "HEADSHOT!"
 		var wc: Color = [Color(1.0, 0.82, 0.2), Color(1.0, 0.5, 0.78), Color(0.55, 0.82, 1.0), Color(0.42, 0.86, 0.45)].pick_random()

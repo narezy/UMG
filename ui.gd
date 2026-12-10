@@ -127,7 +127,7 @@ static func button(b: Button, accent: Color, size := 26, wide := 0.0) -> Button:
 	b.add_theme_color_override("font_disabled_color", Color(INK.r, INK.g, INK.b, 0.4))
 	var m := maxf(8.0, size * 0.32)
 	var looks := {
-		"normal": sticker(accent.lerp(PAPER, 0.25), m, 5),
+		"normal": sticker(PAPER, m, 5),
 		"hover": sticker(accent, m, 12),
 		"focus": sticker(accent, m, 12),
 		"pressed": sticker(accent.darkened(0.1), m, 2),

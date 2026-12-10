@@ -319,6 +319,15 @@ func _ready() -> void:
 		fx.burst(player.global_position + Vector3.UP * 0.3, c, 22, 12.0, 0.14, 0.45)
 		aberr = maxf(aberr, 0.4))
 	player.hooked.connect(func() -> void:
+		var pp: Vector3 = player.global_position
+		if mode != "umod" and (pp.y < -0.5 or absf(pp.x) > 100.0 or absf(pp.z) > 100.0):
+			var to: Vector3 = player.hook_point - pp
+			to.y = 0.0
+			player.impulse += Vector3.UP * 30.0 + to.normalized() * 10.0
+			if rescue_at != 0:
+				rescue_at = 0
+				player.input_enabled = true
+				flash_c.a = 0.0
 		fx.burst(player.hook_point, Color(0.4, 0.95, 1.0), 12, 7.0, 0.1, 0.3)
 		tutorial.event("hook"))
 	player.dual_hooked.connect(func() -> void:
@@ -391,7 +400,7 @@ func _environment() -> void:
 	sm.sky_top_color = Color(0.22, 0.5, 0.92)
 	sm.sky_horizon_color = Color(0.66, 0.81, 0.97)
 	sm.ground_horizon_color = Color(0.66, 0.81, 0.97)
-	sm.ground_bottom_color = Color(0.4, 0.5, 0.6)
+	sm.ground_bottom_color = Color(0.3, 0.58, 0.95)
 	sm.sun_angle_max = 12.0
 	var sky := Sky.new()
 	sky.sky_material = sm
@@ -717,7 +726,7 @@ func _on_ricochet(chain: int, pos: Vector3) -> void:
 	player.shake = maxf(player.shake, 0.15)
 	horde.bump(0.35 + chain * 0.25)
 	var t := "RICOCHET!" if chain == 0 else "RICOCHET x%d!!" % (chain + 1)
-	hud.add_float(pos, t, Color(1.0, 0.85, 0.3), 30 + chain * 6)
+	horde.sticker.emit(pos, t, Color(1.0, 0.82, 0.25))
 	tutorial.event("coin")
 	if chain >= 2:
 		ach.unlock("trickshot")
