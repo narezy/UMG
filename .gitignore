@@ -1,0 +1,7 @@
+toolchain/
+build/
+out/
+*.pkg
+CLAUDE.md
+CLAUDE.local.md
+.claude/
