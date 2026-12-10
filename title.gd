@@ -338,16 +338,27 @@ func _build_links() -> void:
 	root.add_child(row)
 	var tg := UI.button(Button.new(), UI.SKY, 20)
 	tg.text = "telegram"
+	_link_icon(tg, "telegram")
 	tg.pressed.connect(func() -> void: OS.shell_open("https://t.me/umggame"))
 	row.add_child(tg)
 	var dc := UI.button(Button.new(), UI.PURPLE, 20)
 	dc.text = "discord"
+	_link_icon(dc, "discord")
 	dc.pressed.connect(func() -> void: _toast(dc, "no discord yet sorry :p"))
 	row.add_child(dc)
 	var gh := UI.button(Button.new(), UI.GREEN, 20)
 	gh.text = "github"
+	_link_icon(gh, "github")
 	gh.pressed.connect(func() -> void: OS.shell_open("https://github.com/narezy/UMG"))
 	row.add_child(gh)
+
+
+func _link_icon(b: Button, name: String) -> void:
+	b.icon = load("res://icons/links/%s.png" % name)
+	b.add_theme_constant_override("icon_max_width", 26)
+	b.add_theme_constant_override("h_separation", 8)
+	for k: String in ["icon_normal_color", "icon_hover_color", "icon_focus_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+		b.add_theme_color_override(k, Color(1, 1, 1))
 
 
 func _toast(near: Control, text: String) -> void:
