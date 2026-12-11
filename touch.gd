@@ -33,7 +33,7 @@ var sel := ""
 var drag_id := -1
 var drag_off := Vector2.ZERO
 var tools := {}
-var stick_size := 1.0
+var stick_size := 1.3
 var stick_slide := true
 var sliding := false
 

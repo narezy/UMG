@@ -11,7 +11,11 @@ void vertex() {
 
 float lin(vec2 uv, mat4 inv) {
 	float d = texture(depth_tex, uv).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	vec4 v = inv * vec4(vec3(uv, d) * 2.0 - 1.0, 1.0);
+#else
 	vec4 v = inv * vec4(uv * 2.0 - 1.0, d, 1.0);
+#endif
 	return -v.z / v.w;
 }
 

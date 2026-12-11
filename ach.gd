@@ -6,8 +6,6 @@ const PATH := "user://achievements.cfg"
 const LIST := [
 	["return", "return to sender", "kill a green dude with his own brick"],
 	["kamikaze", "friendly fire", "a bomber blows up two of his friends"],
-	["speed300", "speed demon", "reach 300 studs/s"],
-	["speed500", "lightspeed", "reach 500 studs/s"],
 	["homerun", "home run derby", "punt a dude 100 m"],
 	["strike3", "turkey", "one flying dude bowls over three others"],
 	["chain10", "chain reaction", "blow up 10 barrels in one chain"],
@@ -86,7 +84,11 @@ func count(id: String, by := 1) -> int:
 
 
 func total() -> int:
-	return got.size()
+	var n := 0
+	for a: Array in LIST:
+		if got.has(a[0]):
+			n += 1
+	return n
 
 
 func _save() -> void:

@@ -139,7 +139,7 @@ func _build_settings() -> void:
 		_slider(v, "look speed", 0.1, 4.0, 0.05, "sens")
 		_section(v, "touch")
 		checks.append(_check(v, "slide by pushing the stick out", "stick_slide"))
-		_slider(v, "stick size", 0.6, 1.6, 0.05, "stick_size")
+		_slider(v, "stick size", 0.6, 2.0, 0.05, "stick_scale")
 	else:
 		_slider(v, "mouse sensitivity", 0.1, 4.0, 0.05, "sens")
 		_slider(v, "stick sensitivity", 0.2, 3.0, 0.05, "pad")

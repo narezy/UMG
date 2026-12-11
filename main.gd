@@ -31,7 +31,7 @@ const PS1_HEIGHT := 540.0
 var settings := {
 	"sens": 1.0, "pad": 1.0, "fov": 95.0, "volume": 0.8, "fullscreen": false,
 	"ps1": true, "third": false, "music": 0.6, "gorilla": true, "touch": {},
-	"stick_slide": true, "stick_size": 1.0,
+	"stick_slide": true, "stick_scale": 1.3,
 }
 var mode := "title"
 var slow_forced := false
@@ -140,7 +140,7 @@ func _ready() -> void:
 	world = World.new()
 	scene.add_child(world)
 	world.build()
-	if not OS.has_feature("mobile") and not vr_on:
+	if not vr_on:
 		var oq := MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(2.0, 2.0)
@@ -236,7 +236,7 @@ func _ready() -> void:
 		touch.gun = gun
 		touch.layout = settings.get("touch", {})
 		touch.stick_slide = bool(settings.stick_slide)
-		touch.stick_size = float(settings.stick_size)
+		touch.stick_size = float(settings.stick_scale)
 		add_child(touch)
 		touch.edit_done.connect(func() -> void:
 			settings.touch = touch.layout
@@ -635,11 +635,6 @@ func _process(delta: float) -> void:
 		return
 	_rescue_tick()
 	var s := player.horizontal_speed()
-	var studs := s / Hud.STUD
-	if studs >= 300.0:
-		ach.unlock("speed300")
-	if studs >= 500.0:
-		ach.unlock("speed500")
 	if not player.dead and player.air_t >= 10.0:
 		ach.unlock("air10")
 	if s > best and player.dash_t <= 0.0:
@@ -828,7 +823,7 @@ func _apply() -> void:
 		vr.gorilla_on = bool(settings.gorilla)
 	if touch:
 		touch.stick_slide = bool(settings.stick_slide)
-		touch.stick_size = float(settings.stick_size)
+		touch.stick_size = float(settings.stick_scale)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(settings.volume), 0.0001)))
 	music.volume = float(settings.music)
 	var ps1 := bool(settings.ps1)
