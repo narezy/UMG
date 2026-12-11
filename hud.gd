@@ -685,17 +685,13 @@ func _next_ach() -> void:
 	var target_r := (18.0 + w) if mobile else -20.0
 	var exit_l := (-w - 20.0) if mobile else 20.0
 	var exit_r := -20.0 if mobile else (20.0 + w)
-	tw.set_parallel(true)
 	tw.tween_property(ach_box, "modulate:a", 1.0, 0.16)
-	tw.tween_property(ach_box, "offset_left", target_l, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(ach_box, "offset_right", target_r, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.set_parallel(false)
-	tw.tween_interval(2.6)
-	tw.set_parallel(true)
+	tw.parallel().tween_property(ach_box, "offset_left", target_l, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(ach_box, "offset_right", target_r, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(3.2)
 	tw.tween_property(ach_box, "modulate:a", 0.0, 0.25)
-	tw.tween_property(ach_box, "offset_left", exit_l, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(ach_box, "offset_right", exit_r, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.set_parallel(false)
+	tw.parallel().tween_property(ach_box, "offset_left", exit_l, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(ach_box, "offset_right", exit_r, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(_next_ach)
 
 
