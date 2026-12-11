@@ -135,8 +135,14 @@ func _build_settings() -> void:
 	panel.add_child(v)
 	v.add_child(UI.pen("settings", 44))
 	_section(v, "aim")
-	_slider(v, "mouse sensitivity", 0.1, 4.0, 0.05, "sens")
-	_slider(v, "stick sensitivity", 0.2, 3.0, 0.05, "pad")
+	if main.touch:
+		_slider(v, "look speed", 0.1, 4.0, 0.05, "sens")
+		_section(v, "touch")
+		checks.append(_check(v, "slide by pushing the stick out", "stick_slide"))
+		_slider(v, "stick size", 0.6, 1.6, 0.05, "stick_size")
+	else:
+		_slider(v, "mouse sensitivity", 0.1, 4.0, 0.05, "sens")
+		_slider(v, "stick sensitivity", 0.2, 3.0, 0.05, "pad")
 	_section(v, "video")
 	_slider(v, "field of view", 70.0, 120.0, 1.0, "fov")
 	fullscreen = _check(v, "fullscreen", "fullscreen")

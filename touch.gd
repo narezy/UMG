@@ -1,7 +1,15 @@
 extends CanvasLayer
 
 const LOOK_GAIN := 1.5
-const STICK_R := 84.0
+const STICK_R := 100.0
+const SLIDE_OUT := 1.3
+const DEF := {
+	"jump": [0.915, 0.838, 1.4], "shoot": [0.801, 0.46, 1.05], "alt": [0.151, 0.476, 1.35],
+	"crouch": [0.968, 0.70, 1.0], "dash": [0.842, 0.728, 1.05], "hook": [0.725, 0.34, 1.55],
+	"coin": [0.952, 0.324, 1.25], "kick": [0.842, 0.919, 0.9], "hook_l": [0.221, 0.337, 1.5],
+	"item": [0.179, 0.142, 0.9], "pause": [0.03, 0.133, 1.0], "view": [0.073, 0.133, 1.0],
+	"swap": [0.051, 0.249, 1.25], "umod": [0.126, 0.133, 0.9],
+}
 
 signal edit_done
 
@@ -25,6 +33,9 @@ var sel := ""
 var drag_id := -1
 var drag_off := Vector2.ZERO
 var tools := {}
+var stick_size := 1.0
+var stick_slide := true
+var sliding := false
 
 
 func _ready() -> void:
@@ -45,30 +56,29 @@ func _layout() -> void:
 	var alt_lbl := ("DROP" if gun.held != null else "GRAB") if grav else ("R-PUNCH" if hand else "ALT")
 	var swap_lbl := "HAND" if (gun == null or gun.tool == "gun") else ("GRAV" if (hand and main != null and main.mode == "umod") else "GUN")
 	buttons = {
-		"jump": [Vector2(vs.x - 92.0, vs.y - 110.0), 50.0, "JUMP"],
-		"shoot": [Vector2(vs.x - 210.0, vs.y - 165.0), 54.0, shoot_lbl],
-		"alt": [Vector2(vs.x - 214.0, vs.y - 62.0), 38.0, alt_lbl],
-		"crouch": [Vector2(vs.x - 322.0, vs.y - 76.0), 40.0, "SLIDE"],
-		"dash": [Vector2(vs.x - 322.0, vs.y - 180.0), 40.0, "DASH"],
-		"hook": [Vector2(vs.x - 208.0, vs.y - 282.0), 38.0, "R-HOOK" if hand else "HOOK"],
-		"coin": [Vector2(vs.x - 94.0, vs.y - 332.0), 34.0, "COIN"],
-		"pause": [Vector2(48.0, 96.0), 26.0, "II"],
-		"view": [Vector2(114.0, 96.0), 26.0, "CAM"],
-		"swap": [Vector2(186.0, 96.0), 30.0, swap_lbl],
+		"jump": [50.0, "JUMP"],
+		"shoot": [54.0, shoot_lbl],
+		"alt": [38.0, alt_lbl],
+		"dash": [40.0, "DASH"],
+		"hook": [38.0, "R-HOOK" if hand else "HOOK"],
+		"coin": [34.0, "COIN"],
+		"pause": [26.0, "II"],
+		"view": [26.0, "CAM"],
+		"swap": [30.0, swap_lbl],
 	}
-	if hand:
-		buttons["hook_l"] = [Vector2(vs.x - 98.0, vs.y - 230.0), 42.0, "L-HOOK"]
-	else:
-		buttons["kick"] = [Vector2(vs.x - 98.0, vs.y - 230.0), 42.0, "KICK"]
+	if editing or not stick_slide:
+		buttons["crouch"] = [40.0, "SLIDE"]
+	if editing or hand:
+		buttons["hook_l"] = [42.0, "L-HOOK"]
+	if editing or not hand:
+		buttons["kick"] = [42.0, "KICK"]
 	if editing or (main != null and main.perks != null and main.perks.item != ""):
-		buttons["item"] = [Vector2(vs.x - 322.0, vs.y - 282.0), 34.0, "ITEM"]
+		buttons["item"] = [34.0, "ITEM"]
 	if editing or (main != null and main.mode == "umod"):
-		buttons["umod"] = [Vector2(262.0, 96.0), 32.0, "UMOD"]
+		buttons["umod"] = [32.0, "UMOD"]
 	for action: String in buttons:
-		if layout.has(action):
-			var l: Array = layout[action]
-			buttons[action][0] = Vector2(float(l[0]) * vs.x, float(l[1]) * vs.y)
-			buttons[action][1] = float(buttons[action][1]) * float(l[2])
+		var l: Array = layout.get(action, DEF[action])
+		buttons[action] = [Vector2(float(l[0]) * vs.x, float(l[1]) * vs.y), float(buttons[action][0]) * float(l[2]), buttons[action][1]]
 
 
 func start_edit() -> void:
@@ -112,7 +122,7 @@ func _edit_touch(e: InputEvent) -> void:
 			drag_id = -1
 	elif e is InputEventScreenDrag and e.index == drag_id and sel != "":
 		var p: Vector2 = (e.position + drag_off).clamp(Vector2(30, 30), vs - Vector2(30, 30))
-		var sc: float = layout.get(sel, [0, 0, 1.0])[2]
+		var sc: float = layout.get(sel, DEF[sel])[2]
 		layout[sel] = [p.x / vs.x, p.y / vs.y, sc]
 
 
@@ -131,8 +141,8 @@ func _tool(id: String) -> void:
 				return
 			_layout()
 			var c: Vector2 = buttons[sel][0]
-			var sc: float = layout.get(sel, [0, 0, 1.0])[2]
-			sc = clampf(sc * (0.87 if id == "smaller" else 1.15), 0.55, 2.0)
+			var sc: float = layout.get(sel, DEF[sel])[2]
+			sc = clampf(sc * (0.87 if id == "smaller" else 1.15), 0.55, 2.2)
 			layout[sel] = [c.x / vs.x, c.y / vs.y, sc]
 		"reset":
 			layout = {}
@@ -190,6 +200,7 @@ func _touch(e: InputEventScreenTouch) -> void:
 		if e.index == stick_id:
 			stick_id = -1
 			_stick(Vector2.ZERO)
+			_slide(false)
 		if e.index == look_id:
 			look_id = -1
 
@@ -197,7 +208,10 @@ func _touch(e: InputEventScreenTouch) -> void:
 func _drag(e: InputEventScreenDrag) -> void:
 	if e.index == stick_id:
 		stick_pos = e.position
-		var v := (stick_pos - stick_origin) / STICK_R
+		var r := _stick_r()
+		var v := (stick_pos - stick_origin) / r
+		if stick_slide:
+			_slide(v.length() > (SLIDE_OUT - 0.08 if sliding else SLIDE_OUT))
 		if v.length() > 1.0:
 			v = v.normalized()
 		_stick(v)
@@ -207,6 +221,17 @@ func _drag(e: InputEventScreenDrag) -> void:
 	elif aim_last.has(e.index):
 		player.look_delta((e.position - (aim_last[e.index] as Vector2)) * LOOK_GAIN)
 		aim_last[e.index] = e.position
+
+
+func _stick_r() -> float:
+	return STICK_R * stick_size
+
+
+func _slide(on: bool) -> void:
+	if on == sliding:
+		return
+	sliding = on
+	_send("crouch", on)
 
 
 func _stick(v: Vector2) -> void:
@@ -238,6 +263,7 @@ func reset() -> void:
 	stick_id = -1
 	look_id = -1
 	_stick(Vector2.ZERO)
+	_slide(false)
 
 
 func _process(_delta: float) -> void:
@@ -249,9 +275,16 @@ func _draw_ui() -> void:
 	if editing:
 		canvas.draw_rect(Rect2(Vector2.ZERO, canvas.size), Color(0.05, 0.06, 0.09, 0.78))
 	if stick_id != -1:
-		canvas.draw_arc(stick_origin, STICK_R, 0.0, TAU, 36, Color(1, 1, 1, 0.3), 3.0)
-		var knob := stick_origin + (stick_pos - stick_origin).limit_length(STICK_R)
-		canvas.draw_circle(knob, 28.0, Color(1, 1, 1, 0.35))
+		var r := _stick_r()
+		canvas.draw_arc(stick_origin, r, 0.0, TAU, 48, Color(1, 1, 1, 0.3), 3.0)
+		if stick_slide:
+			var slide_c := Color(1.0, 0.85, 0.3, 0.9 if sliding else 0.35)
+			var segs := 28
+			for i in segs:
+				var a0 := TAU * i / segs
+				canvas.draw_arc(stick_origin, r * SLIDE_OUT, a0, a0 + TAU / segs * 0.55, 4, slide_c, 3.0)
+		var knob := stick_origin + (stick_pos - stick_origin).limit_length(r * (SLIDE_OUT if stick_slide else 1.0))
+		canvas.draw_circle(knob, 32.0 * stick_size, Color(1.0, 0.85, 0.3, 0.5) if sliding else Color(1, 1, 1, 0.35))
 	for action: String in buttons:
 		var b: Array = buttons[action]
 		var down: bool = held.values().has(action)

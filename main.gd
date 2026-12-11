@@ -31,6 +31,7 @@ const PS1_HEIGHT := 540.0
 var settings := {
 	"sens": 1.0, "pad": 1.0, "fov": 95.0, "volume": 0.8, "fullscreen": false,
 	"ps1": true, "third": false, "music": 0.6, "gorilla": true, "touch": {},
+	"stick_slide": true, "stick_size": 1.0,
 }
 var mode := "title"
 var slow_forced := false
@@ -234,6 +235,8 @@ func _ready() -> void:
 		touch.player = player
 		touch.gun = gun
 		touch.layout = settings.get("touch", {})
+		touch.stick_slide = bool(settings.stick_slide)
+		touch.stick_size = float(settings.stick_size)
 		add_child(touch)
 		touch.edit_done.connect(func() -> void:
 			settings.touch = touch.layout
@@ -823,6 +826,9 @@ func _apply() -> void:
 	player.set_third_person(false if vr_on else bool(settings.third))
 	if vr:
 		vr.gorilla_on = bool(settings.gorilla)
+	if touch:
+		touch.stick_slide = bool(settings.stick_slide)
+		touch.stick_size = float(settings.stick_size)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(settings.volume), 0.0001)))
 	music.volume = float(settings.music)
 	var ps1 := bool(settings.ps1)
