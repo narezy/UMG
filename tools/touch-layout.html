@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>umg touch layout</title>
+<meta name="claude:search" content="A layout editor for the touch buttons of untitled momentum game. Drag the round sticker buttons around a phone-shaped screen, resize them, pick the screen shape and copy the finished layout as a short code. Looks like the game's sketchbook menus: sky blue, cream paper and white-edged stickers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Comic+Neue:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--sky:light-dark(#6aaeff,#1c3a6b);--sky2:light-dark(#a9d1ff,#28508f);--paper:light-dark(#fff8e6,#2a2638);--ink:light-dark(#272b52,#f3eedd);--line:light-dark(#9cc0ef,#46507a);--accent:#ffd34d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:linear-gradient(var(--sky),var(--sky2));color:var(--ink);font:17px/1.5 "Comic Neue",system-ui,sans-serif;font-weight:700}
+.band{padding:clamp(16px,3vw,40px) max(4vw,14px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 6px;color:#fff;text-shadow:0 3px 0 #272b52,2px 0 0 #272b52,-2px 0 0 #272b52,0 -2px 0 #272b52}
+.sub{margin:0 0 18px;color:#fff;opacity:.92}
+.phone{position:relative;width:100%;margin:0 auto;border-radius:34px;background:#14121c;padding:14px;box-shadow:0 18px 40px rgba(0,0,0,.35)}
+.screen{position:relative;width:100%;border-radius:22px;overflow:hidden;background:linear-gradient(#7db8ff 0 45%,#d9dde4 45% 100%);touch-action:none;user-select:none}
+.screen::after{content:"";position:absolute;inset:45% 0 0 0;background:repeating-conic-gradient(#e7e8ea 0 25%,#cdcfd3 0 50%) 0 0/60px 60px;opacity:.85}
+.zone{position:absolute;left:0;top:0;bottom:0;border-right:3px dashed rgba(39,43,82,.45);background:repeating-linear-gradient(45deg,rgba(255,255,255,.18) 0 12px,transparent 12px 24px);z-index:1}
+.zone span{position:absolute;left:14px;bottom:12px;font-size:14px;color:#272b52;background:rgba(255,248,230,.85);padding:2px 10px;border-radius:10px}
+.btn{position:absolute;z-index:2;border-radius:50%;display:grid;place-items:center;background:rgba(20,18,28,.45);border:3px solid rgba(255,240,210,.75);color:#fff3dc;font-size:12px;letter-spacing:.02em;cursor:grab;transform:translate(-50%,-50%);touch-action:none}
+.btn.sel{border-color:var(--accent);box-shadow:0 0 0 4px rgba(255,211,77,.45)}
+.btn:active{cursor:grabbing}
+.panel{margin-top:22px;background:var(--paper);border-radius:8px;padding:22px 24px 24px 74px;position:relative;box-shadow:0 12px 30px rgba(0,0,0,.25);background-image:linear-gradient(var(--paper) 0 0),repeating-linear-gradient(transparent 0 33px,var(--line) 33px 34px);background-blend-mode:normal}
+.panel::before{content:"";position:absolute;left:52px;top:0;bottom:0;border-left:2px solid rgba(240,100,100,.5)}
+.rings{position:absolute;left:14px;top:20px;bottom:20px;width:20px;background:radial-gradient(circle at 10px 10px,#2c2838 7px,transparent 8px) 0 0/20px 40px repeat-y}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:10px 0}
+.lab{padding:0 8px;background:rgba(255,211,77,.55);border-radius:4px}
+button,select{font:inherit;font-size:16px;min-height:44px;padding:6px 18px;border-radius:16px;border:4px solid #fff;background:#fff8e6;color:#272b52;box-shadow:2px 4px 8px rgba(0,0,0,.25);cursor:pointer}
+button:hover,button:focus-visible{background:var(--accent);outline:none}
+button.go{background:#7ddc86}
+input[type=range]{width:min(320px,100%);accent-color:#6aaeff;height:44px}
+textarea{width:100%;min-height:110px;font:14px/1.4 ui-monospace,monospace;border-radius:10px;border:2px solid var(--line);padding:10px;background:light-dark(#fff,#1f1c2a);color:var(--ink)}
+.note{font-weight:400;font-size:15px;opacity:.85}
+@media(max-width:600px){.phone{padding:8px;border-radius:20px}.panel{padding-left:56px}.panel::before{left:40px}.rings{left:8px}}
+@media(prefers-reduced-motion:no-preference){.btn{transition:box-shadow .15s}}
+</style>
+</head>
+<body>
+<div class="band">
+<h1>touch buttons</h1>
+<p class="sub">drag the buttons where your thumbs want them, then copy the layout and send it</p>
+<div class="phone" id="phone"><div class="screen" id="screen"><div class="zone" id="zone"><span>move stick: touch anywhere here</span></div></div></div>
+<div class="panel"><div class="rings"></div>
+<div class="row"><span class="lab">screen</span>
+<select id="aspect"><option value="1.7778">16:9</option><option value="2.1667" selected>19.5:9</option><option value="2.2222">20:9</option><option value="2.3333">21:9</option></select>
+<button id="resetAll">reset everything</button></div>
+<div class="row"><span class="lab" id="selName">tap a button to pick it</span>
+<input type="range" id="size" min="0.5" max="2.2" step="0.05" value="1" aria-label="button size">
+<span id="sizeVal">×1.00</span>
+<button id="resetOne">reset this one</button></div>
+<p class="note">KICK shows while you hold the gun, L-HOOK while you use bare hands: they swap in the same spot unless you move one. ITEM shows only when you carry an item, UMOD only in umod. Mouse wheel over a button resizes it too.</p>
+<div class="row"><button class="go" id="copy">copy layout</button><span id="copied" class="note"></span></div>
+<textarea id="out" readonly aria-label="layout code"></textarea>
+<div class="row"><span class="lab">paste a layout to load it</span></div>
+<textarea id="inp" aria-label="paste layout"></textarea>
+<div class="row"><button id="load">load it</button><span id="loadMsg" class="note"></span></div>
+</div>
+</div>
+<script>
+{
+const H=720,ZONE=0.42
+const DEF=[["jump",-92,-110,50,"JUMP"],["shoot",-210,-165,54,"SHOOT"],["alt",-214,-62,38,"ALT"],["crouch",-322,-76,40,"SLIDE"],["dash",-322,-180,40,"DASH"],["hook",-208,-282,38,"HOOK"],["coin",-94,-332,34,"COIN"],["kick",-98,-230,42,"KICK"],["hook_l",-98,-230,42,"L-HOOK"],["item",-322,-282,34,"ITEM"],["pause",48,96,26,"II"],["view",114,96,26,"CAM"],["swap",186,96,30,"HAND"],["umod",262,96,32,"UMOD"]]
+const screen=document.getElementById("screen"),zone=document.getElementById("zone"),aspectSel=document.getElementById("aspect"),size=document.getElementById("size"),sizeVal=document.getElementById("sizeVal"),selName=document.getElementById("selName"),out=document.getElementById("out")
+let lay={},sel=null,els={}
+const W=()=>H*parseFloat(aspectSel.value)
+const defPos=d=>[(d[1]<0?W()+d[1]:d[1])/W(),(d[2]<0?H+d[2]:d[2])/H]
+function get(id){const d=DEF.find(x=>x[0]===id);return lay[id]||[...defPos(d),1]}
+function save(){try{localStorage.setItem("umg-touch",JSON.stringify({lay,a:aspectSel.value}))}catch(e){}}
+function draw(){
+  const w=screen.clientWidth,k=w/W()
+  screen.style.height=(H*k)+"px"
+  zone.style.width=(ZONE*100)+"%"
+  for(const d of DEF){
+    const id=d[0],[x,y,s]=get(id),r=d[3]*s*k,el=els[id]
+    el.style.left=(x*w)+"px";el.style.top=(y*H*k)+"px";el.style.width=el.style.height=(r*2)+"px"
+    el.style.fontSize=Math.max(9,Math.min(16,r*0.42))+"px"
+    el.classList.toggle("sel",sel===id)
+  }
+  const o={};for(const id in lay)o[id]=lay[id].map(v=>Math.round(v*1000)/1000)
+  out.value=JSON.stringify(o)
+}
+function pick(id){sel=id;const s=get(id)[2];size.value=s;sizeVal.textContent="×"+(+s).toFixed(2);selName.textContent=DEF.find(x=>x[0]===id)[4];draw()}
+for(const d of DEF){
+  const el=document.createElement("div");el.className="btn";el.textContent=d[4];el.dataset.id=d[0];screen.appendChild(el);els[d[0]]=el
+  el.addEventListener("pointerdown",e=>{
+    e.preventDefault();pick(d[0]);el.setPointerCapture(e.pointerId)
+    const move=ev=>{const b=screen.getBoundingClientRect();const x=Math.min(1,Math.max(0,(ev.clientX-b.left)/b.width)),y=Math.min(1,Math.max(0,(ev.clientY-b.top)/b.height));lay[d[0]]=[x,y,get(d[0])[2]];draw()}
+    const up=()=>{el.removeEventListener("pointermove",move);el.removeEventListener("pointerup",up);save()}
+    el.addEventListener("pointermove",move);el.addEventListener("pointerup",up)
+  })
+  el.addEventListener("wheel",e=>{e.preventDefault();pick(d[0]);const c=get(d[0]);const s=Math.min(2.2,Math.max(0.5,c[2]*(e.deltaY<0?1.06:0.94)));lay[d[0]]=[c[0],c[1],s];size.value=s;sizeVal.textContent="×"+s.toFixed(2);draw();save()},{passive:false})
+}
+size.addEventListener("input",()=>{if(!sel)return;const c=get(sel);lay[sel]=[c[0],c[1],+size.value];sizeVal.textContent="×"+(+size.value).toFixed(2);draw();save()})
+document.getElementById("resetOne").addEventListener("click",()=>{if(sel){delete lay[sel];pick(sel);save()}})
+document.getElementById("resetAll").addEventListener("click",()=>{lay={};sel=null;selName.textContent="tap a button to pick it";draw();save()})
+aspectSel.addEventListener("change",()=>{draw();save()})
+document.getElementById("copy").addEventListener("click",async()=>{const m=document.getElementById("copied");try{await navigator.clipboard.writeText(out.value);m.textContent="copied, send it over"}catch(e){out.select();m.textContent="copy it from the box below"}})
+document.getElementById("load").addEventListener("click",()=>{const m=document.getElementById("loadMsg");try{const j=JSON.parse(document.getElementById("inp").value);const n={};for(const k in j){if(DEF.some(d=>d[0]===k)&&Array.isArray(j[k])&&j[k].length===3)n[k]=j[k].map(Number)}lay=n;draw();save();m.textContent="loaded"}catch(e){m.textContent="that does not look like a layout"}})
+try{const s=JSON.parse(localStorage.getItem("umg-touch")||"null");if(s){lay=s.lay||{};aspectSel.value=s.a||aspectSel.value}}catch(e){}
+const ro=new ResizeObserver(draw);ro.observe(screen)
+draw()
+}
+</script>
+</body>
+</html>

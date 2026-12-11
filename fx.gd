@@ -29,6 +29,7 @@ func _ready() -> void:
 	shrink = Curve.new()
 	shrink.add_point(Vector2(0.0, 1.0))
 	shrink.add_point(Vector2(1.0, 0.0))
+	_build_slots()
 
 
 func blob(parent: Node3D, size: float) -> Decal:
@@ -477,10 +478,37 @@ func update_speed(vel: Vector3) -> void:
 
 
 var stickers: Array[Node3D] = []
+var slots: Array[SubViewport] = []
+var slot_art: Array = []
+var slot_used: Array[bool] = []
+
+
+func _build_slots() -> void:
+	var gl := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	for i in 4:
+		var vp := SubViewport.new()
+		vp.size = Vector2i(320, 160) if low_fx else Vector2i(640, 320)
+		if low_fx:
+			vp.size_2d_override = Vector2i(640, 320)
+			vp.size_2d_override_stretch = true
+		vp.transparent_bg = true
+		vp.msaa_2d = Viewport.MSAA_DISABLED if (low_fx or gl) else Viewport.MSAA_4X
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		add_child(vp)
+		var art := StickerArt.new()
+		art.size = Vector2(640, 320)
+		art.pivot_offset = Vector2(320, 160)
+		vp.add_child(art)
+		slots.append(vp)
+		slot_art.append(art)
+		slot_used.append(false)
 
 
 func _free_sticker(o: Node3D) -> void:
 	stickers.erase(o)
+	if is_instance_valid(o) and o.has_meta("slot"):
+		slot_used[int(o.get_meta("slot"))] = false
+		o.remove_meta("slot")
 	if is_instance_valid(o):
 		if o.has_meta("tw"):
 			var tw: Tween = o.get_meta("tw")
@@ -508,27 +536,23 @@ func sticker(pos: Vector3, text: String, c: Color) -> void:
 	while stickers.size() >= 4:
 		var old: Node3D = stickers.pop_front()
 		_free_sticker(old)
+	var slot := slot_used.find(false)
+	if slot < 0:
+		return
+	slot_used[slot] = true
 	var root := Node3D.new()
 	add_child(root)
 	root.global_position = pos + Vector3.UP * 0.3
-	var vp := SubViewport.new()
-	vp.size = Vector2i(320, 160) if low_fx else Vector2i(640, 320)
-	if low_fx:
-		vp.size_2d_override = Vector2i(640, 320)
-		vp.size_2d_override_stretch = true
-	vp.transparent_bg = true
-	vp.msaa_2d = Viewport.MSAA_DISABLED if low_fx else Viewport.MSAA_4X
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	root.add_child(vp)
-	var art := StickerArt.new()
+	root.set_meta("slot", slot)
+	var vp: SubViewport = slots[slot]
+	var art: Control = slot_art[slot]
 	art.text = text
 	art.color = c
 	art.shape = ["burst", "burst", "cloud", "pill"].pick_random()
 	art.seed_v = randf() * TAU
-	art.size = Vector2(640, 320)
-	art.pivot_offset = Vector2(320, 160)
 	art.rotation = randf_range(-0.12, 0.12)
-	vp.add_child(art)
+	art.queue_redraw()
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var sp := Sprite3D.new()
 	sp.texture = vp.get_texture()
 	sp.pixel_size = 0.0080 if low_fx else 0.0040

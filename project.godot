@@ -9,6 +9,10 @@ run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.png"
 config/quit_on_go_back=false
+boot_splash/bg_color=Color(0.91, 0.91, 0.92, 1)
+boot_splash/image="res://icons/splash.png"
+boot_splash/stretch_mode=4
+boot_splash/minimum_display_time=600
 
 [display]
 
@@ -34,6 +38,8 @@ renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
 anti_aliasing/quality/msaa_2d=2
+anti_aliasing/quality/msaa_3d.mobile=0
+anti_aliasing/quality/msaa_2d.mobile=0
 textures/default_filters/anisotropic_filtering_level=3
 
 [shader_globals]

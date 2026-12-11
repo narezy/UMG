@@ -112,7 +112,7 @@ func _ready() -> void:
 	var title := _label("untitled momentum game", 22)
 	title.position = Vector2(18.0, 12.0)
 	root.add_child(title)
-	ver_label = _label("v0.1", 14, Color(1, 1, 1, 0.6))
+	ver_label = _label("v0.1.1", 14, Color(1, 1, 1, 0.6))
 	ver_label.position = Vector2(20.0, 40.0)
 	root.add_child(ver_label)
 

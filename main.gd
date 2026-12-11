@@ -832,7 +832,7 @@ func _apply() -> void:
 		var sm := screen.material as ShaderMaterial
 		sm.set_shader_parameter("enabled", ps1)
 		sm.set_shader_parameter("levels", 40.0 if vr_on else 32.0)
-	view.msaa_3d = Viewport.MSAA_2X if vr_on else (Viewport.MSAA_DISABLED if ps1 else Viewport.MSAA_2X)
+	view.msaa_3d = Viewport.MSAA_2X if vr_on else (Viewport.MSAA_DISABLED if (ps1 or OS.has_feature("mobile")) else Viewport.MSAA_2X)
 	if vr_on:
 		if OS.has_feature("mobile"):
 			var xri := XRServer.find_interface("OpenXR") as OpenXRInterface
