@@ -5,13 +5,13 @@
 **A fast movement shooter on a Roblox-style baseplate.**
 Slide, wallrun, hook and punt evil noobs off a floating platform.
 
-[![download](https://img.shields.io/badge/download-0.1%20demo-2D6FD6?style=flat-square)](https://github.com/narezy/UMG/releases/tag/v0.1)
+[![download](https://img.shields.io/badge/download-0.1.1%20demo-2D6FD6?style=flat-square)](https://github.com/narezy/UMG/releases/tag/v0.1.1)
 [![channel](https://img.shields.io/badge/channel-umggame-52A8FF?style=flat-square)](https://t.me/umggame)
 [![engine](https://img.shields.io/badge/engine-Godot%204.7-52A8FF?style=flat-square)](https://godotengine.org)
 [![platforms](https://img.shields.io/badge/platforms-Windows%20·%20Linux%20·%20Android%20·%20VR%20·%20PS4-52A8FF?style=flat-square)](#building-it-yourself)
 [![licence](https://img.shields.io/badge/licence-GPL--3.0-52A8FF?style=flat-square)](#licence)
 
-**[Download the 0.1 demo](https://github.com/narezy/UMG/releases/tag/v0.1)** ·
+**[Download the 0.1.1 demo](https://github.com/narezy/UMG/releases/tag/v0.1.1)** ·
 [News on Telegram](https://t.me/umggame)
 
 </div>
